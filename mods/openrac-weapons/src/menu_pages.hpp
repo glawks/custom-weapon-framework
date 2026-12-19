@@ -56,6 +56,7 @@ struct Snapshot {
     float base_x = 0, base_y = 0;  // the first cell's icon from the panel (measured)
     std::array<int, kCells> image{};  // page 2: each cell's overlay picture, 0 none
     std::string name;          // the highlighted custom weapon
+    std::string prev = "L2", next = "R2";  // 0.53.1: the page buttons as the player's device names them
     int cursor = -1;           // page 2: the highlighted cell
     std::array<int, kCells> ammo{}, max_ammo{};  // page 2: each cell's (max 0: endless or none)
     std::array<float, kCells> xp{};  // page 2: each cell's progress to its next level, 0 to 1
@@ -770,6 +771,13 @@ struct Pages {
         }
         // The overlay's copy.
         Snapshot s;
+        // 0.53.1: the page buttons' names for the device in use (Xbox LT/RT, keys, PlayStation),
+        // as the port's own prompts and EQS show them.
+        {
+            const std::string l = mod.button_label(OPENRAC_PAD_L2), r = mod.button_label(OPENRAC_PAD_R2);
+            if (!l.empty()) s.prev = l;
+            if (!r.empty()) s.next = r;
+        }
         std::uint32_t inv = 0;
         Screen screen = kNone;
         if (find_grid(mod, &screen, &inv) != 0) {
@@ -852,7 +860,8 @@ struct Pages {
             s = snap;
         }
         if (!s.weapons || !s.have_custom || o == nullptr) return;
-        const char* hint = s.page2 ? "L2  < Page 2/2" : "Page 1/2 >  R2";
+        const std::string hint_text = s.page2 ? s.prev + "  < Page 2/2" : "Page 1/2 >  " + s.next;
+        const char* hint = hint_text.c_str();
         const float th = 11.0f, tw = o->text_width(o->context, th, hint);
         o->rect(o->context, 256.0f - tw / 2.0f - 6.0f, 18.0f, tw + 12.0f, th + 6.0f, 0x101820C0u);
         o->text(o->context, 256.0f - tw / 2.0f, 21.0f, th, 0xFFFFFFFFu, hint);
