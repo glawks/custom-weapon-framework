@@ -307,3 +307,6 @@ one only after the menu is reopened. The grid lights the cell whose id is the it
 pick is equipped when play resumes, so with a stock weapon in hand nothing matched. 0.52.8: while
 drawn, the picked custom cell takes the id of the item in hand (put back with the stand-ins at the
 next Item_Colors call or tick). Its empty-ammo backdrop then follows that item's ammo for the frame.
+0.52.8 run: PASS (user, 19 Dec). The user reported this as the only bug left after testing 0.52.7
+on the discs, so A3 is complete: every feature group is on and passes on NTSC-U v1.01, PAL and
+NTSC-U v2.00 (the Blaster example stays NTSC-U v1.01 only, left to its authors). Next: B (EQS).
