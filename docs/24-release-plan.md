@@ -310,3 +310,8 @@ next Item_Colors call or tick). Its empty-ammo backdrop then follows that item's
 0.52.8 run: PASS (user, 19 Dec). The user reported this as the only bug left after testing 0.52.7
 on the discs, so A3 is complete: every feature group is on and passes on NTSC-U v1.01, PAL and
 NTSC-U v2.00 (the Blaster example stays NTSC-U v1.01 only, left to its authors). Next: B (EQS).
+
+## B built (19 Dec)
+
+B1 (openrac-weapons 0.53.0) and B2 (EQS 2.1.0 branch `claude/framework-weapons`) are built. The design,
+risks and test steps (B3) are in [25-eqs-integration.md](25-eqs-integration.md).

@@ -679,8 +679,11 @@ void ProxyBackend::follow_wheel(Registry& registry) {
     // an item (a pick on the Weapons screen set it to the first slot of 33, and the framework then
     // switched to that slot's weapon), so a change counts only when the wheel's close stamp moves
     // too (within 10 ticks). Where the stamp is not known, every change counts, as before.
+    // 0.53.0: the slot's weapon is taken from the last tick's map (m_prev_quick): a wheel with
+    // more pages (EQS) puts its first page back as the wheel closes, maybe before this tick.
     const int sel = m_engine.wheel_selection();
     const int stamp = m_engine.wheel_close_stamp();
+    const auto weapon_at = [this](int s) { return s >= 0 && s < 8 ? m_prev_quick[s] : kNoWeapon; };
     if (m_stamp_used == -2) m_stamp_used = stamp;
     if (sel != m_wheel_last) {
         if (m_wheel_last != -2) logf("wheel selection %d -> %d", m_wheel_last, sel);
@@ -688,8 +691,16 @@ void ProxyBackend::follow_wheel(Registry& registry) {
         m_wheel_last = sel;
         if (!first) {
             m_wheel_pending = sel;
+            m_wheel_pending_h = weapon_at(sel);
             m_wheel_wait = 10;
         }
+    } else if (m_quick_claimed && m_wheel_pending == -2 && stamp != -1 && stamp != m_stamp_used &&
+               sel >= 0 && sel < 8) {
+        // 0.53.0: with pages, the same slot number on another page is another weapon.
+        logf("wheel closed on slot %d again", sel);
+        m_wheel_pending = sel;
+        m_wheel_pending_h = weapon_at(sel);
+        m_wheel_wait = 10;
     }
     if (m_wheel_pending == -2) {
         m_stamp_used = stamp;
@@ -699,7 +710,7 @@ void ProxyBackend::follow_wheel(Registry& registry) {
         m_stamp_used = stamp;
         const int pending = m_wheel_pending;
         m_wheel_pending = -2;
-        act_on_wheel(registry, pending);
+        act_on_wheel(registry, pending, m_wheel_pending_h);
     } else if (--m_wheel_wait <= 0) {
         logf("wheel selection %d not from the wheel: ignored", m_wheel_pending);
         m_wheel_pending = -2;
@@ -709,9 +720,11 @@ void ProxyBackend::follow_wheel(Registry& registry) {
 // The wheel closed on slot `sel`: when it is a custom weapon's slot, bind that weapon before the
 // game makes the held moby, or, if the proxy is in hand already with another weapon's row,
 // switch to it through the wrench.
-void ProxyBackend::act_on_wheel(Registry& registry, int sel) {
-    const Handle h = quick_weapon(sel);
-    if (m_quick_on && h != kNoWeapon && m_engine.quick_slot(sel) == kProxyId && m_phase == Phase::Idle &&
+void ProxyBackend::act_on_wheel(Registry& registry, int sel, Handle h) {
+    // 0.53.0: h is the slot's weapon when the wheel closed. The slot itself may hold something
+    // else by now (a page put back), so the item it closed on is checked only without a claim.
+    const bool slot_ok = m_quick_claimed ? true : m_engine.quick_slot(sel) == kProxyId;
+    if (m_quick_on && h != kNoWeapon && registry.valid(h) && slot_ok && m_phase == Phase::Idle &&
         registry.state(h)->owned && registry.state(h)->available &&
         (h != m_bound || m_bound_look != registry.presentation(h))) {
         if (m_engine.hand() == kProxyId) {
@@ -773,6 +786,7 @@ void ProxyBackend::sync_quick_select(Registry& registry, bool settled) {
     if (!settled) {
         follow_wheel(registry);
         show_icons(registry);
+        m_prev_quick = m_quick_weapon;
         return;
     }
     if (m_quick_restore) {
@@ -810,6 +824,7 @@ void ProxyBackend::sync_quick_select(Registry& registry, bool settled) {
     }
     follow_wheel(registry);
     show_icons(registry);
+    m_prev_quick = m_quick_weapon;
     // 0.11.1: the wheel draws a slot of an item that is not owned as empty, and 33 is only owned
     // while something is bound. After a load nothing is, so the restored slots looked empty until
     // a weapon was put in hand from the menu. Bind the first slot's weapon (row only, nothing is
@@ -830,6 +845,7 @@ void ProxyBackend::sync_quick_select(Registry& registry, bool settled) {
     if (m_bound != kNoWeapon && m_quick_given.size() <= m_bound) m_quick_given.resize(m_bound + 1, 0);
     if (bound_has_slot) m_quick_given[m_bound] = 1;
     if (!m_quick_on || m_bound == kNoWeapon || m_quick_given[m_bound] || !m_engine.owned(kProxyId)) return;
+    if (m_quick_claimed) return;  // 0.53.0: the claimant places it (on one of its pages)
     m_quick_given[m_bound] = 1;
     for (int i = 0; i < Engine::kQuickSlots; ++i) {
         if (m_engine.quick_slot(i) == 0) {
@@ -932,6 +948,34 @@ void ProxyBackend::unbind_menu() {
     unbind();
 }
 
+Result ProxyBackend::set_slot_weapon(const Registry& registry, int slot, Handle h) {
+    if (!m_enabled || !m_quick_on) return Result::NotAvailable;
+    if (slot < 0 || slot >= Engine::kQuickSlots) return Result::Unknown;
+    if (h == kNoWeapon) {
+        m_quick_weapon[slot] = kNoWeapon;
+        return Result::Ok;
+    }
+    if (!registry.valid(h)) return Result::Unknown;
+    if (!registry.state(h)->owned) return Result::NotOwned;
+    if (!registry.state(h)->available) return Result::NotAvailable;
+    if (m_engine.level() < 0 || !m_engine.row_ready(kProxyId)) return Result::NotAvailable;
+    if (m_quick_weapon[slot] != h) {
+        m_quick_weapon[slot] = h;
+        if (!m_slot_set_logged) {
+            m_slot_set_logged = true;
+            logf("quick select: slot %d set to %s by another mod (logged once)", slot, registry.def(h)->id.c_str());
+        }
+    }
+    if (m_quick_given.size() <= h) m_quick_given.resize(h + 1, 0);
+    m_quick_given[h] = 1;
+    // 33 is owned (drawn) only while something is bound: as after a load.
+    if (m_bound == kNoWeapon && m_phase == Phase::Idle && m_engine.hand() != kProxyId) {
+        logf("quick select: %s bound so another mod's slot shows", registry.def(h)->id.c_str());
+        prepare_row(registry, h);
+    }
+    return Result::Ok;
+}
+
 Result ProxyBackend::assign_quick(Registry& registry, int slot, Handle h) {
     if (!m_enabled || !m_quick_on) return Result::NotAvailable;
     if (slot < 0 || slot >= Engine::kQuickSlots || !registry.valid(h)) return Result::Unknown;
@@ -945,12 +989,13 @@ Result ProxyBackend::assign_quick(Registry& registry, int slot, Handle h) {
         if (i == slot || m_quick_weapon[i] != h) continue;
         m_quick_weapon[i] = kNoWeapon;
         m_engine.set_quick_entry(i, 0, 0);
-        if (m_engine.quick_slot(i) == kProxyId) m_engine.set_quick_slot(i, 0);
+        if (!m_quick_claimed && m_engine.quick_slot(i) == kProxyId) m_engine.set_quick_slot(i, 0);
         logf("quick select editor: %s moved from slot %d", registry.def(h)->id.c_str(), i);
     }
     m_quick_weapon[slot] = h;
     const bool ring = m_engine.set_quick_entry(slot, kProxyId, icon_of(registry, h));
-    m_engine.set_quick_slot(slot, kProxyId);
+    // 0.53.0: under a claim the ring may show another page; the claimant copies it into the slots.
+    if (!m_quick_claimed) m_engine.set_quick_slot(slot, kProxyId);
     if (m_quick_given.size() <= h) m_quick_given.resize(h + 1, 0);
     m_quick_given[h] = 1;
     ++m_quick_rev;

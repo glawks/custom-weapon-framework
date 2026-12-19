@@ -30,6 +30,7 @@ Everything researched or decided for the prototype, as Markdown. New findings ar
 - [22-weapon-pictures.md](22-weapon-pictures.md): each weapon's own picture on the Weapons screen (probe 0.38.0)
 - [23-icon-memory.md](23-icon-memory.md): custom weapon icons owned by the framework, HUD memory use (0.41.0)
 - [24-release-plan.md](24-release-plan.md): release plan: PAL and v2.00 support, Expanded Quick Select compatibility
+- [25-eqs-integration.md](25-eqs-integration.md): custom weapons on EQS wheels: framework slot service (0.53.0), EQS branch, risks, test steps
 - [MODDING-GUIDE.md](MODDING-GUIDE.md): how to make a custom weapon for the framework (for other modders)
 | [research/registry-investigation.md](research/registry-investigation.md) | The first investigation: can RaC2 have an independent custom weapon registry |
 | [research/framework-design.md](research/framework-design.md) | The framework architecture design (services, proxies, EQS contract, roadmap) |

@@ -191,6 +191,16 @@ public:
         m_ammo_paused = paused;
     }
     Handle quick_weapon(int slot) const { return slot >= 0 && slot < 8 ? m_quick_weapon[slot] : kNoWeapon; }
+    // 0.53.0 (B1, the service's set_slot_weapon): another mod (a wheel with more pages, EQS) put
+    // the proxy for h in quick select slot `slot` (h kNoWeapon: no custom weapon there). Only the
+    // map changes: the caller writes the slot and the wheel's cache itself. With nothing bound, h
+    // is bound (row only) so the wheel draws it. Quiet: a wheel may call it every pad report.
+    Result set_slot_weapon(const Registry& registry, int slot, Handle h);
+    // While claimed, that mod places custom weapons: the framework gives a newly bound weapon no
+    // slot by itself, the editor's page 2 writes only the ring (the claimant copies it into the
+    // slots), and a wheel close on the slot it closed on last time counts (another page's slot).
+    void set_quick_claimed(bool on) { m_quick_claimed = on; }
+    bool quick_claimed() const { return m_quick_claimed; }
     // The slot holding the proxy, or -1.
     int quick_slot_of_proxy() const;
 
@@ -280,8 +290,12 @@ private:
 
     bool m_quick_on = false;
     void follow_wheel(Registry& registry);
-    void act_on_wheel(Registry& registry, int sel);
+    void act_on_wheel(Registry& registry, int sel, Handle h);
     int m_wheel_pending = -2, m_wheel_wait = 0, m_stamp_used = -2;
+    Handle m_wheel_pending_h = kNoWeapon;     // 0.53.0: the slot's weapon when the wheel closed
+    std::array<Handle, 8> m_prev_quick{};     // 0.53.0: the slots' weapons at the last tick
+    bool m_quick_claimed = false;             // 0.53.0: another mod places custom weapons
+    bool m_slot_set_logged = false;
     void show_icons(const Registry& registry);
     bool m_icon_logged = false;
     struct OwnIcon {

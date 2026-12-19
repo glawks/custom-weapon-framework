@@ -92,6 +92,8 @@ public:
     std::array<int, 8> m_quick{};
     int wheel_selection() const override { return m_wheel; }
     int m_wheel = -1;
+    int wheel_close_stamp() const override { return m_stamp; }
+    int m_stamp = -1;
     bool quick_icon(int slot, int* item, std::uint32_t* icon) const override {
         *item = m_quick[slot];
         *icon = m_icon[slot];
@@ -706,6 +708,55 @@ void test_quick_select_per_slot() {
     CHECK(f.backend.quick_weapon(1) == orw::kNoWeapon);
 }
 
+// 0.53.0 (B1): a wheel with more pages (EQS) swaps pages into the 8 slots and says which weapon
+// each slot stands for; it puts page 1 back as the wheel closes, maybe before the framework's tick.
+void test_quick_select_claimed_by_a_paged_wheel() {
+    Fixture f;
+    f.backend.set_quick_select(true);
+    f.backend.set_quick_claimed(true);
+    f.reg.grant(f.a);
+    f.reg.grant(f.b);
+    f.game.m_quick = {24, 0, 22, 0, 0, 0, 0, 0};
+    f.game.m_stamp = 5;
+    f.tick();
+    f.backend.sync_quick_select(f.reg);
+    CHECK(f.backend.bound() == kNoWeapon);
+    // Page 2 shown: B in slot 0. Nothing was bound, so B is bound for the wheel to draw it.
+    f.game.m_quick = {kProxy, 0, 0, 0, 0, 0, 0, 0};
+    CHECK(f.backend.set_slot_weapon(f.reg, 0, f.b) == orw::Result::Ok);
+    for (int i = 1; i < 8; ++i) CHECK(f.backend.set_slot_weapon(f.reg, i, kNoWeapon) == orw::Result::Ok);
+    CHECK(f.backend.bound() == f.b && f.game.owned(kProxy));
+    f.backend.sync_quick_select(f.reg);
+    CHECK(f.backend.quick_weapon(0) == f.b && f.game.m_quick[0] == kProxy);  // kept, not forgotten
+    // The wheel closes on slot 0 of page 2: the wheel mod puts page 1 back before the tick.
+    f.game.m_wheel = 0;
+    f.game.m_stamp = 6;
+    f.game.m_quick = {24, 0, 22, 0, 0, 0, 0, 0};
+    CHECK(f.backend.set_slot_weapon(f.reg, 0, kNoWeapon) == orw::Result::Ok);
+    f.backend.sync_quick_select(f.reg);
+    CHECK(f.backend.bound() == f.b);  // B, from the slot as it was while the wheel was open
+    f.game.m_hand = kProxy;
+    f.tick();
+    CHECK(f.reg.active() == f.b);
+    // Claimed: B was given no slot on page 1 by the framework.
+    f.backend.sync_quick_select(f.reg);
+    CHECK(f.backend.quick_slot_of_proxy() == -1);
+    // Page 2 again, A in slot 0 this time; the wheel closes on slot 0 again (same number): A.
+    f.game.m_quick = {kProxy, 0, 0, 0, 0, 0, 0, 0};
+    f.backend.set_slot_weapon(f.reg, 0, f.a);
+    f.backend.sync_quick_select(f.reg);
+    f.game.m_stamp = 7;
+    f.game.m_quick = {24, 0, 22, 0, 0, 0, 0, 0};
+    f.backend.set_slot_weapon(f.reg, 0, kNoWeapon);
+    f.backend.sync_quick_select(f.reg);
+    CHECK(f.backend.switching());  // A in hand through the wrench
+    for (int i = 0; i < 6; ++i) f.tick();
+    CHECK(f.reg.active() == f.a);
+    // A handle that is no weapon, or a slot out of range, is refused.
+    CHECK(f.backend.set_slot_weapon(f.reg, 0, 99) == orw::Result::Unknown);
+    CHECK(f.backend.set_slot_weapon(f.reg, 8, f.a) == orw::Result::Unknown);
+}
+
 void test_thrown_bomb_credits_its_weapon_after_a_switch() {
     Fixture f;
     f.game.set_xp(42, 500);
@@ -968,6 +1019,7 @@ int main() {
     test_custom_fire_weapon();
     test_quick_select_slot();
     test_quick_select_per_slot();
+    test_quick_select_claimed_by_a_paged_wheel();
     test_thrown_bomb_credits_its_weapon_after_a_switch();
     test_real_and_custom_bombs_together();
     test_proxy_xp_with_nothing_bound_is_dropped();

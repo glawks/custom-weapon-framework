@@ -428,13 +428,21 @@ std::uint32_t g_saved_quick_revision = 0xFFFFFFFFu;
 std::string g_logged_summary = "?";
 std::string quick_summary();
 
+std::array<std::string, 8> g_saved_quick_ids;
+
 void store_save_data() {
-    if (g_registry.revision() == g_saved_revision && g_backend->quick_revision() == g_saved_quick_revision) return;
+    // 0.53.0: the slots' ids are compared too: another mod's set_slot_weapon changes the map
+    // without a revision (it may call it every pad report).
+    const std::array<std::string, 8> ids = g_backend->quick_ids(g_registry);
+    if (g_registry.revision() == g_saved_revision && g_backend->quick_revision() == g_saved_quick_revision &&
+        ids == g_saved_quick_ids)
+        return;
     g_saved_revision = g_registry.revision();
     g_saved_quick_revision = g_backend->quick_revision();
+    g_saved_quick_ids = ids;
     std::vector<std::uint8_t> data = g_registry.save();
     const std::size_t start = data.size();
-    for (const std::string& id : g_backend->quick_ids(g_registry)) {
+    for (const std::string& id : ids) {
         const std::size_t n = std::min<std::size_t>(id.size(), 255);
         data.push_back(static_cast<std::uint8_t>(n));
         data.insert(data.end(), id.begin(), id.begin() + static_cast<std::ptrdiff_t>(n));
@@ -986,6 +994,28 @@ int32_t svc_add_ammo(uint32_t weapon, int32_t amount, int32_t* leftover) {
     return r;
 }
 
+// 0.53.0 (B1): quick select slots for a wheel with more pages (EQS).
+int32_t svc_slot_weapon(int32_t slot, uint32_t* out) {
+    if (out == nullptr || slot < 0 || slot >= 8) return ORW_E_INVALID;
+    if (!g_verified || !g_backend) return ORW_E_UNAVAILABLE;
+    *out = g_backend->quick_weapon(slot);
+    return ORW_OK;
+}
+
+int32_t svc_set_slot_weapon(int32_t slot, uint32_t weapon) {
+    if (slot < 0 || slot >= 8 || (weapon != 0 && !g_registry.valid(weapon))) return ORW_E_INVALID;
+    if (!g_verified || !g_backend) return ORW_E_UNAVAILABLE;
+    return to_orw(g_backend->set_slot_weapon(g_registry, slot, weapon));
+}
+
+int32_t svc_claim_quick_select(int32_t on) {
+    if (!g_backend) return ORW_E_UNAVAILABLE;
+    if (g_backend->quick_claimed() != (on != 0))
+        log(std::string("quick select ") + (on ? "claimed by another mod: it places custom weapons" : "claim released"));
+    g_backend->set_quick_claimed(on != 0);
+    return ORW_OK;
+}
+
 orw_service_v1 make_service() {
     orw_service_v1 s{};
     s.size = sizeof s;
@@ -1004,6 +1034,9 @@ orw_service_v1 make_service() {
     s.equip = svc_equip;
     s.grant = svc_grant;
     s.add_ammo = svc_add_ammo;
+    s.slot_weapon = svc_slot_weapon;
+    s.set_slot_weapon = svc_set_slot_weapon;
+    s.claim_quick_select = svc_claim_quick_select;
     return s;
 }
 

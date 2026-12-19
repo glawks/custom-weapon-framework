@@ -117,6 +117,7 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 - `equip(weapon)` puts an owned weapon in hand; `grant_and_equip` does both.
 - `find(id, &handle)` looks a weapon up by its id string.
 - `count()` and `describe(weapon, &entry)` list every registered weapon (id, name, icon, owned, in hand, and the game item it shows as). These are for mods that show weapons rather than add them, such as a weapon wheel. Remember that every custom weapon shows as the same game item (33), so a wheel must not treat that item as a stock weapon.
+- Since 0.53.0, `slot_weapon`, `set_slot_weapon` and `claim_quick_select` are for a wheel that shows more pages by swapping items into the game's 8 quick select slots (as EQS does). Each time it writes a page, it tells the framework which custom weapon each slot stands for. See docs/25.
 
 ## 7. Selling it at the vendor
 
@@ -139,7 +140,7 @@ Version 1 was laid out afresh in openrac-weapons 0.37.0, before any mod was publ
 ## Limits today
 
 - One borrowed id: only one custom weapon can be in hand at a time.
-- Equip from the quick select wheel, the pause menu's Weapons page 2, or OpenRAC's menu. The wheel has 8 slots; more pages come from EQS (Phase 6).
+- Equip from the quick select wheel, the pause menu's Weapons page 2, or OpenRAC's menu. The wheel has 8 slots; EQS 2.1.0 (in development) adds custom weapons to its extra wheels (docs/25).
 - Menu pages and the wheel names are NTSC-U only for now.
 - The framework runs on NTSC-U, PAL and v2.00. Your weapon's own hard-coded
   addresses decide which discs it supports.
