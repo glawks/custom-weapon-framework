@@ -773,7 +773,10 @@ struct Pages {
         Snapshot s;
         // 0.53.1: the page buttons' names for the device in use (Xbox LT/RT, keys, PlayStation),
         // as the port's own prompts and EQS show them.
-        {
+        if (keyboard_prompts(mod)) {  // 0.53.2: the keys from the settings
+            s.prev = prev_keys.label;
+            s.next = next_keys.label;
+        } else {
             const std::string l = mod.button_label(OPENRAC_PAD_L2), r = mod.button_label(OPENRAC_PAD_R2);
             if (!l.empty()) s.prev = l;
             if (!r.empty()) s.next = r;
@@ -932,9 +935,73 @@ struct Pages {
         }
     }
 
+    // 0.53.2: keyboard/mouse page keys (settings page_prev_key/page_next_key). The game's own menu
+    // mapping gives no L2/R2 from a keyboard, so these are read here, like EQS's editor keys.
+    struct Keys {
+        std::vector<int> binds;
+        std::string label;
+        bool was = false;
+        void read(const std::string& names, const char* fallback) {
+            binds.clear();
+            label = fallback;
+            std::size_t at = 0;
+            while (at < names.size()) {
+                const std::size_t start = names.find_first_not_of(", ", at);
+                if (start == std::string::npos) break;
+                const std::size_t end = names.find_first_of(", ", start);
+                const std::string name = names.substr(start, end == std::string::npos ? std::string::npos : end - start);
+                const int b = openrac::bind_from_name(name);
+                if (b != OPENRAC_BIND_NONE) {
+                    if (binds.empty()) label = key_label(name);
+                    binds.push_back(b);
+                }
+                if (end == std::string::npos) break;
+                at = end + 1;
+            }
+        }
+        // True on the tick a key goes down.
+        bool pressed(const openrac::Mod& mod) {
+            bool down = false;
+            if (mod.has_input()) {
+                const auto input = mod.input();
+                if (input.focused() && !input.overlay())
+                    for (int b : binds) down = down || input.held(b) || input.pressed(b);
+            }
+            const bool edge = down && !was;
+            was = down;
+            return edge;
+        }
+        static std::string key_label(const std::string& name) {
+            if (name.size() == 4 && name.compare(0, 3, "Key") == 0) return name.substr(3);
+            if (name.size() == 6 && name.compare(0, 5, "Digit") == 0) return name.substr(5);
+            if (name == "ControlLeft" || name == "ControlRight") return "CTRL";
+            if (name == "ShiftLeft" || name == "ShiftRight") return "SHIFT";
+            if (name == "AltLeft" || name == "AltRight") return "ALT";
+            if (name == "MouseLeft") return "LMB";
+            if (name == "MouseRight") return "RMB";
+            if (name == "MouseMiddle") return "MMB";
+            if (name == "Delete") return "DEL";
+            std::string out = name;
+            for (char& c : out) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+            return out;
+        }
+    };
+    Keys prev_keys, next_keys;
+    // Whether the player's prompts are keys (as EQS decides: any of these buttons named as a key).
+    static bool keyboard_prompts(const openrac::Mod& mod) {
+        for (auto button : {OPENRAC_PAD_CROSS, OPENRAC_PAD_TRIANGLE, OPENRAC_PAD_L1, OPENRAC_PAD_R1}) {
+            int kind = 0;
+            mod.button_label(button, &kind);
+            if (kind == OPENRAC_BUTTONS_KEYS) return true;
+        }
+        return false;
+    }
+
     void tick_pages(openrac::Mod& mod, orw::Registry& registry, orw::rac2::ProxyBackend& backend) {
-        const std::uint16_t p = pressed;
+        std::uint16_t p = pressed;
         pressed = 0;
+        if (prev_keys.pressed(mod)) p = static_cast<std::uint16_t>(p | kL2);
+        if (next_keys.pressed(mod)) p = static_cast<std::uint16_t>(p | kR2);
         std::uint32_t menu = 0;
         Screen screen = kNone;
         const std::uint32_t g = find_grid(mod, &screen, &menu);

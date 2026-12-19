@@ -1073,6 +1073,8 @@ void read_page_settings() {
     g_pages->editor_y = static_cast<float>(g_mod->setting<double>("editor_page_y"));
     g_pages->probe_cells33 = g_mod->setting<bool>("colors_probe_cells33");  // 0.33.0 probe
     g_pages->native = g_mod->setting<bool>("native_pages");                // 0.35.0
+    g_pages->prev_keys.read(g_mod->setting<std::string>("page_prev_key"), "L2");  // 0.53.2
+    g_pages->next_keys.read(g_mod->setting<std::string>("page_next_key"), "R2");
     g_wheel_name_x = static_cast<float>(g_mod->setting<double>("wheel_name_x"));
     g_wheel_name_y = static_cast<float>(g_mod->setting<double>("wheel_name_y"));
 }
