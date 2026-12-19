@@ -302,3 +302,8 @@ and not equipped, none in quick select), so row 33 was unowned and the grid draw
 empty; once equipped it showed. Not PAL-specific. 0.52.7: page 2 binds its first weapon for show
 when nothing is bound (ProxyBackend::bind_for_menu) and unbinds it when page 2 closes unless it was
 equipped since, so no quick select slot is handed out for just looking.
+Open (user, 19 Dec, all discs): a stock weapon picked on the Weapons screen is lit at once; a custom
+one only after the menu is reopened. The grid lights the cell whose id is the item in hand; a custom
+pick is equipped when play resumes, so with a stock weapon in hand nothing matched. 0.52.8: while
+drawn, the picked custom cell takes the id of the item in hand (put back with the stand-ins at the
+next Item_Colors call or tick). Its empty-ammo backdrop then follows that item's ammo for the frame.

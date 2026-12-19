@@ -113,6 +113,7 @@ public:
 
     // For logs and the test UI.
     Handle bound() const { return m_bound; }
+    int hand_item() const { return ready() ? m_engine.hand() : 0; }  // 0.52.8: the raw item in hand
     // Whether the bound weapon's own model is in the hand now (phase 4b).
     bool showing_model() const { return m_prop_shown; }
     // The offset matrix (column-major) for a definition's model fields.

@@ -548,6 +548,21 @@ struct Pages {
         backend.set_proxy_row_u32(0x88, uses);
         // 0.36.0: the game lights a cell whose id is the item in hand (33): only the active one.
         const orw::Handle active = native_active(backend);
+        // 0.52.8: a stock weapon in hand and this custom cell picked (it is equipped when play
+        // resumes): the game lights the cell whose id is the item in hand, so this cell is drawn
+        // with that id for the moment (put back with the stand-ins), as a stock pick lights at once.
+        if (active == orw::kNoWeapon && pick != orw::kNoWeapon && h == pick && valid(grid) && swapped_n < kCells) {
+            const int x = backend.hand_item();
+            if (x > 0 && x < 56 && x != 33) {
+                const std::uint32_t at = grid + static_cast<std::uint32_t>(j * kCellSize) + 6;
+                swapped[swapped_n++] = {at, mem.read<std::uint16_t>(at)};
+                mem.write<std::uint16_t>(at, static_cast<std::uint16_t>(x));
+                if (!pick_lit_logged) {
+                    pick_lit_logged = true;
+                    log("weapons page 2: the picked cell lit as the item in hand (" + std::to_string(x) + ")");
+                }
+            }
+        }
         if (active != orw::kNoWeapon && h != active) {
             const bool red = ammo == 0 && (uses & 0xFFFF) != 0;
             const int x = stand_in(mod, backend);
@@ -573,6 +588,7 @@ struct Pages {
         }
     }
     bool stand_in_logged = false;
+    bool pick_lit_logged = false;
     bool cell_miss_logged = false;
     // 0.44.0: the ring's or wheel's slot this Item_Colors call is for: the one XP bar hidden
     // (resident +0x36F28 + 0x48 i, its shown flag a float at the pointer in +0x10; docs/20).
