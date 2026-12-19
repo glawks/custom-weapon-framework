@@ -75,7 +75,8 @@ orw::Handle g_weapon_b = orw::kNoWeapon;
 orw::Handle g_weapon_c = orw::kNoWeapon;
 
 bool g_debug_grant = true;
-bool g_hud = true;
+bool g_hud = false;         // 0.54.0: the overlay panel, off by default (the game's own box is used)
+bool g_native_hud = true;   // 0.54.0: the game's weapon box shows the custom weapon's XP bar
 bool g_verified = false;
 
 // What the overlay draws, made on the game's thread each tick (the overlay may run on the
@@ -1111,9 +1112,41 @@ void slot_colors(std::int32_t item, const std::function<void()>& recolour) {
     std::uint32_t menu = 0;
     if (menu_pages::Pages::find_grid(*g_mod, &screen, &menu) != 0 && screen == menu_pages::Pages::kWeapons) return;
     const int bar = menu_pages::Pages::hidden_bar(*g_mod);
-    if (bar < 0) return;
-    const orw::Handle h = g_backend->quick_weapon(bar);
+    // 0.54.0: no slot's bar hidden: the HUD's own call for the weapon in hand (UpdateItemStatusHud,
+    // 0034CEA0-menu-g8.c, colours the selected icon, then fills its XP bar from row +0x6C and
+    // xp[item] >> 5). The game's weapon box then shows the custom weapon's XP like a stock one's.
+    orw::Handle h = orw::kNoWeapon;
+    if (bar < 0) {
+        if (!g_native_hud) return;
+        h = g_backend->bound();
+        if (h == orw::kNoWeapon || !g_backend->in_hand(h)) return;
+    } else {
+        h = g_backend->quick_weapon(bar);
+    }
     if (h == orw::kNoWeapon || !g_registry.valid(h)) return;
+    if (bar < 0) {
+        std::uint32_t into = 0, span = 0;
+        g_registry.level_progress(h, &into, &span);
+        while (span > (1u << 25)) {
+            span >>= 1;
+            into >>= 1;
+        }
+        if (!g_slot_swap.on) {
+            g_slot_swap.on = true;
+            g_slot_swap.exists = g_backend->proxy_row_u32(0x00);
+            g_slot_swap.step = g_backend->proxy_row_u32(0x6C);
+            g_slot_swap.xp = g_backend->proxy_xp();
+        }
+        g_backend->set_proxy_row_u32(0x6C, span);
+        g_backend->set_proxy_xp(static_cast<std::int32_t>(std::min(into, span) << 5));
+        static bool hud_logged = false;
+        if (!hud_logged) {
+            hud_logged = true;
+            log("HUD: the game's weapon box shows " + g_registry.def(h)->id + "'s XP (" + std::to_string(into) + "/" +
+                std::to_string(span) + ")");
+        }
+        return;
+    }
     const std::uint32_t word4 = g_backend->proxy_row_u32(0x04);
     const auto version = static_cast<std::uint32_t>(g_backend->look_version(g_registry, h) & 0xFF);
     if ((word4 & 0xFFu) != version) {
@@ -1553,6 +1586,7 @@ void load(openrac::Mod& mod) {
 
     g_debug_grant = mod.setting<bool>("debug_grant");
     g_hud = mod.setting<bool>("hud");
+    g_native_hud = mod.setting<bool>("native_hud");
     apply_hide_mode();
     g_backend->set_quick_select(mod.setting<bool>("quick_select"));
     read_page_settings();
@@ -1560,6 +1594,7 @@ void load(openrac::Mod& mod) {
     if (mod.has_settings_set()) {
         mod.on_settings([] {
             g_hud = g_mod->setting<bool>("hud");
+            g_native_hud = g_mod->setting<bool>("native_hud");
             g_debug_grant = g_mod->setting<bool>("debug_grant");
             apply_hide_mode();
             g_backend->set_quick_select(g_mod->setting<bool>("quick_select"));

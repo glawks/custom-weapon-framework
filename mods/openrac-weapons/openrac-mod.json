@@ -2,7 +2,7 @@
   "format": 2,
   "id": "openrac-weapons",
   "name": "Custom weapons (prototype)",
-  "version": "0.53.2",
+  "version": "0.54.0",
   "author": "glawks",
   "description": "Prototype of the custom weapon framework, Phase 4c: custom weapons shown through one borrowed item id (33), each with its own ammo, XP and levels saved in the mod. Other mods add weapons through its service (openrac-weapons/registry), with their own model in hand and their own fire (the RaC1 Blaster mod). All three Going Commando discs. Its tab in OpenRAC's menu, Custom weapons, puts weapons in hand.",
   "license": "MIT",
@@ -43,10 +43,18 @@
     {
       "key": "hud",
       "multiplayer": "own",
-      "name": "Custom weapon HUD",
+      "name": "Custom weapon HUD panel (overlay)",
+      "type": "bool",
+      "default": false,
+      "description": "An extra panel at the bottom left while a custom weapon is in hand: its name, ammo, level and XP bar. Off by default: the game's own weapon box shows the custom weapon (see native_hud)."
+    },
+    {
+      "key": "native_hud",
+      "multiplayer": "own",
+      "name": "Custom weapon in the game's HUD",
       "type": "bool",
       "default": true,
-      "description": "A small panel at the bottom left while a custom weapon is in hand: its name, ammo, level and XP bar."
+      "description": "The game's own weapon box shows a custom weapon in hand with its own icon, ammo, level colour and XP bar, as for a stock weapon."
     },
     {
       "key": "hide_mode",
