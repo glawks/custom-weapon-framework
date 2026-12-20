@@ -344,6 +344,40 @@ void test_ammo_and_cooldown_are_per_weapon() {
     CHECK(f.game.xp(kProxy) == 0);
 }
 
+// 0.55.1: rounds the game adds to ammo[33] itself (a crate pickup) go to the bound weapon.
+void test_game_ammo_pickup_credits_the_bound_weapon() {
+    Fixture f;
+    f.tick();
+    f.backend.request_hand(f.reg, f.a);
+    f.tick();
+    f.reg.set_ammo(f.a, 100);
+    f.tick();
+    CHECK(f.game.ammo(kProxy) == 100);
+    f.game.set_ammo(kProxy, 105);  // the game collects a pickup
+    CHECK(f.backend.credit_game_ammo(f.reg) == 5);
+    f.tick();
+    CHECK(f.reg.state(f.a)->ammo == 105);
+    CHECK(f.game.ammo(kProxy) == 105);
+    CHECK(f.backend.credit_game_ammo(f.reg) == 0);  // nothing new
+    // Clamped to the weapon's cap.
+    f.game.set_ammo(kProxy, 200);
+    CHECK(f.backend.credit_game_ammo(f.reg) == 15);
+    f.tick();
+    CHECK(f.reg.state(f.a)->ammo == 120);
+    CHECK(f.game.ammo(kProxy) == 120);
+    // Another mod's write (a menu showing a weapon) is not a pickup.
+    f.backend.set_proxy_ammo(7);
+    f.game.set_ammo(kProxy, 9);
+    CHECK(f.backend.credit_game_ammo(f.reg) == 0);
+    f.tick();
+    CHECK(f.reg.state(f.a)->ammo == 120);
+    // Nor a weapon switch: B's count is written for B.
+    f.backend.request_hand(f.reg, f.b);
+    f.tick(2);
+    CHECK(f.backend.credit_game_ammo(f.reg) == 0);
+    CHECK(f.reg.state(f.b)->ammo == 12);
+}
+
 void test_other_ammo_untouched() {
     Fixture f;
     f.game.set_ammo(30, 77);
@@ -1013,6 +1047,7 @@ int main() {
     test_row_repaired_if_reloaded();
     test_player_switching_away();
     test_save_keeps_the_proxy_out();
+    test_game_ammo_pickup_credits_the_bound_weapon();
     test_release_and_level_up();
     test_lancer_look_kills_credit_the_custom_weapon();
     test_unwatched_kill_is_only_logged();

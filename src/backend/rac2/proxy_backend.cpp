@@ -104,8 +104,24 @@ void ProxyBackend::sync_ammo(const Registry& registry) {
     // An endless weapon (max_ammo 0) has capacity 0 in its row, which the game reads as endless.
     const std::int32_t want = max > 0 ? st->ammo : 0;
     if (m_engine.ammo(kProxyId) != want) m_engine.set_ammo(kProxyId, want);
+    m_ammo_written = want;
+    m_ammo_written_for = m_bound;
     // The proxy keeps no experience of its own.
     if (m_engine.xp(kProxyId) != 0) m_engine.set_xp(kProxyId, 0);
+}
+
+std::int32_t ProxyBackend::credit_game_ammo(Registry& registry) {
+    if (!m_enabled || m_bound == kNoWeapon || m_in_save || m_ammo_paused) return 0;
+    if (m_ammo_written < 0 || m_ammo_written_for != m_bound) return 0;
+    const std::int32_t now = m_engine.ammo(kProxyId);
+    const std::int32_t rise = now - m_ammo_written;
+    if (rise <= 0 || registry.max_ammo(m_bound) <= 0) return 0;
+    const std::int32_t before = registry.state(m_bound)->ammo;
+    registry.add_ammo(m_bound, rise);
+    const std::int32_t after = registry.state(m_bound)->ammo;
+    logf("ammo: +%d from the game (a pickup) for %s: %d -> %d", rise, registry.def(m_bound)->id.c_str(), before, after);
+    m_ammo_written = now;
+    return after - before;
 }
 
 void ProxyBackend::unbind() {
@@ -116,6 +132,7 @@ void ProxyBackend::unbind() {
     m_engine.set_owned(kProxyId, false);
     m_engine.set_ammo(kProxyId, 0);
     m_engine.set_xp(kProxyId, 0);
+    m_ammo_written = -1;
     logf("proxy %d unbound", kProxyId);
 }
 
@@ -629,6 +646,7 @@ void ProxyBackend::before_game_save(Registry&) {
     m_in_save = true;
     m_saved_owned = m_engine.owned(kProxyId);
     m_saved_ammo = m_engine.ammo(kProxyId);
+    m_ammo_written = -1;
     // The hand's slot too: a save made with the proxy in hand would otherwise load with 33 in hand
     // before anything is bound, and the game would make the borrowed id's own class (2076, a cut
     // weapon with no code: in-game run 2 logged a call to a missing function right then).

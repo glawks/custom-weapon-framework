@@ -185,11 +185,17 @@ public:
     }
     void set_proxy_ammo(std::int32_t ammo) {
         if (ready()) m_engine.set_ammo(kProxyId, ammo);
+        m_ammo_written = -1;
     }
     void pause_ammo_sync(bool paused) {
         if (m_ammo_paused && !paused) m_bound_cap = -1;
         m_ammo_paused = paused;
+        m_ammo_written = -1;
     }
+    // 0.55.1 (docs/27): rounds the game itself added to ammo[33] since the last sync (an ammo
+    // pickup from a crate) go to the bound weapon. Call at the start of a tick, before tick().
+    // Returns the rounds credited (0 none).
+    std::int32_t credit_game_ammo(Registry& registry);
     Handle quick_weapon(int slot) const { return slot >= 0 && slot < 8 ? m_quick_weapon[slot] : kNoWeapon; }
     // 0.53.0 (B1, the service's set_slot_weapon): another mod (a wheel with more pages, EQS) put
     // the proxy for h in quick select slot `slot` (h kNoWeapon: no custom weapon there). Only the
@@ -312,6 +318,8 @@ private:
     int m_wheel_last = -2;                    // the wheel selection seen last tick
     std::vector<char> m_quick_given;          // by handle: given a slot by itself already
     bool m_in_save = false;
+    std::int32_t m_ammo_written = -1;     // 0.55.1: ammo[33] as sync_ammo last left it (-1 unknown)
+    Handle m_ammo_written_for = kNoWeapon; // and for which weapon
     bool m_ammo_paused = false;  // 0.27.0: the vendor shows another weapon's ammo in row 33
 };
 

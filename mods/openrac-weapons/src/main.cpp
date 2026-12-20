@@ -1417,6 +1417,9 @@ void on_tick() {
     g_registry.tick(g_disc->tick_seconds);
     if (!g_backend->ready()) return;
     read_menu_requests();
+    // 0.55.1: ammo the game added to 33 (crate pickups) goes to the bound weapon, before the
+    // tick's sync writes the weapon's own count back.
+    g_backend->credit_game_ammo(g_registry);
     g_backend->tick(g_registry);
     // 0.11.4: the slots are kept, and the save data set, only while the player is in control. A
     // load from the pause menu empties the slots before the game writes the save again, and the

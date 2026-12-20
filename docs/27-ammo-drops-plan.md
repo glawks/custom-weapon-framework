@@ -61,3 +61,13 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   It logs lines starting `ammo probe:` for each new pickup (item, amount, message ids, bound
   weapon, pool not full / full), item and state changes (ammo before/after, ammo[33]) and
   pickups that go away. At most 200 lines per load. Run pending.
+- Probe run 1 (NTSC-U, 20 Dec): the game already drops item 33 pickups while a custom weapon is
+  bound (amount 1, message ids 7079/7079 = the look's), and collects them (state 1 -> 2), but
+  ammo[33] showed no rise: the framework's per-tick ammo sync wrote the weapon's own count back
+  over the game's +1, so the round was lost. Stock pickups (30, 42) behave as expected.
+- 0.55.1: `credit_game_ammo` runs at the start of each tick, before the sync. A rise in ammo[33]
+  over what the sync last wrote, for the same bound weapon, is added to that weapon (clamped to
+  its cap). Writes by menus (set_proxy_ammo, paused sync), saves, binds and switches reset the
+  baseline, so they never count. Unit test `test_game_ammo_pickup_credits_the_bound_weapon`.
+  Effect: a 33 pickup now fills the weapon in hand. Steps 2-4 (drops for weapons not in hand,
+  name in the message, `pickup_ammo`) are still to come.
