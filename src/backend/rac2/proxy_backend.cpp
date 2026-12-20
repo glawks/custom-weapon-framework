@@ -121,7 +121,7 @@ void ProxyBackend::sync_ammo(const Registry& registry) {
 
 std::int32_t ProxyBackend::credit_game_ammo(Registry& registry) {
     if (!m_enabled || m_bound == kNoWeapon || m_in_save || m_ammo_paused) return 0;
-    if (m_ammo_debug > 0 && m_engine.ammo(kProxyId) != m_ammo_written) {
+    if (m_ammo_debug > 0 && m_ammo_written >= 0 && m_engine.ammo(kProxyId) != m_ammo_written) {
         --m_ammo_debug;
         logf("ammo debug: credit sees ammo[33] %d, last written %d for %s", m_engine.ammo(kProxyId), m_ammo_written,
              m_ammo_written_for == m_bound ? "this weapon" : "another");

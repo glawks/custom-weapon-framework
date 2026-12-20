@@ -82,3 +82,11 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   not the cause. 0.55.3 adds `ammo debug:` lines (with ammo_probe on, up to 150): each time the
   credit sees ammo[33] differ from what the framework last wrote, and each time the sync writes
   over a value it did not set. They show who moves ammo[33] after a pickup.
+- 0.55.3 run (20 Dec): PASS. Pickups for the weapon in hand are credited (`ammo: +1 from the
+  game` for test-b, +5/+13/+4 for test-a, all clamped to the cap). The earlier failed runs were
+  the save-serialize sync (fixed 0.55.2). Message ids were the look's (7195 Mini-Nuke for test-b
+  at level 3, 4612 Lancer for test-a), so the message named the look.
+- 0.55.4 (step 3): while a custom weapon is bound, row 33's message ids (+0x38/+0x3A) point at
+  text slots 4/5 (0x7F14/0x7F15); Text_ById answers them with the look's own message with the
+  look's name (row +0x48) swapped for the weapon's (as is, else in capitals). Logged once as
+  `pickup message: ...`. Debug lines now only for a known baseline.

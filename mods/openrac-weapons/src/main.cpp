@@ -24,6 +24,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
+#include <functional>
 #include <array>
 
 #include "menu_pages.hpp"
@@ -1303,6 +1305,76 @@ void wheel_swap(orw::Handle h) {
     g_backend->set_proxy_ammo(mx > 0 ? g_registry.state(h)->ammo : 0);
 }
 
+// 0.55.4 (docs/27 step 3): a crate pickup for 33 shows "+N <look> ammo" from row 33's message
+// ids (+0x38 one round, +0x3A more), copied from the look's row. While a custom weapon is bound
+// and the Text_ById hook is in, those ids point at text slots 4 and 5, which the hook answers with
+// the look's own message, its name swapped for the weapon's.
+bool g_text_hooked = false;
+constexpr std::int32_t kPickupTextOne = 0x7F14, kPickupTextMany = 0x7F15;
+struct PickupText {
+    std::uint32_t look_ids = 0;  // the look's +0x38 word (one | many << 16)
+    orw::Handle for_h = orw::kNoWeapon;
+    bool logged = false;
+};
+PickupText g_pickup_text;
+void tick_pickup_text() {
+    if (!g_text_hooked || !g_backend || !g_backend->ready()) return;
+    const orw::Handle h = g_backend->bound();
+    if (h == orw::kNoWeapon) return;
+    const std::uint32_t ours = static_cast<std::uint32_t>(kPickupTextOne) | (static_cast<std::uint32_t>(kPickupTextMany) << 16);
+    const std::uint32_t now = g_backend->proxy_row_u32(0x38);
+    if (now == ours && g_pickup_text.for_h == h) return;
+    if (now != ours) g_pickup_text.look_ids = now;  // a fresh copy of the look's row
+    g_pickup_text.for_h = h;
+    g_backend->set_proxy_row_u32(0x38, ours);
+}
+// Text_ById: our answer for slots 4/5, or 0.
+std::int32_t pickup_text(std::int32_t id, const std::function<std::int32_t(std::int32_t)>& original) {
+    if (id != kPickupTextOne && id != kPickupTextMany) return 0;
+    static bool busy = false;  // slot_text asks Text_ById for the slot's own buffer
+    if (busy) return 0;
+    struct Guard { Guard() { busy = true; } ~Guard() { busy = false; } } guard;
+    const orw::Handle h = g_pickup_text.for_h;
+    if (!g_registry.valid(h)) return 0;
+    const auto mem = g_mod->memory();
+    auto read = [&](std::int32_t at) {
+        std::string t;
+        if (at == 0) return t;
+        for (std::uint32_t i = 0; i < 95; ++i) {
+            const char c = mem.read<char>(static_cast<std::uint32_t>(at) + i);
+            if (c == 0) break;
+            t += c;
+        }
+        return t;
+    };
+    const std::uint32_t w = g_pickup_text.look_ids;
+    const auto look_id = static_cast<std::int16_t>(id == kPickupTextOne ? (w & 0xFFFF) : (w >> 16));
+    std::string text = read(original(look_id));
+    const std::string look_name = read(original(static_cast<std::int16_t>(g_backend->proxy_row_u32(0x48) & 0xFFFF)));
+    const std::string& name = g_registry.def(h)->name;
+    bool swapped = false;
+    if (!look_name.empty()) {
+        // Case as the message has it: as is, else upper case.
+        std::string up = look_name;
+        for (char& c : up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        std::string name_up = name;
+        for (char& c : name_up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (auto at = text.find(look_name); at != std::string::npos) {
+            text.replace(at, look_name.size(), name);
+            swapped = true;
+        } else if (auto at2 = text.find(up); at2 != std::string::npos) {
+            text.replace(at2, up.size(), name_up);
+            swapped = true;
+        }
+    }
+    if (!g_pickup_text.logged) {
+        g_pickup_text.logged = true;
+        log("pickup message: look text \"" + read(original(look_id)) + "\", look name \"" + look_name + "\" -> \"" + text +
+            "\"" + (swapped ? "" : " (name not found: look's text kept)"));
+    }
+    return s_vendor.slot_text(*g_mod, id == kPickupTextOne ? 4 : 5, text);
+}
+
 void tick_wheel_names() {
     bool open = false;
     const int hover = wheel_hover(&open);
@@ -1442,6 +1514,7 @@ void on_tick() {
         g_icons.tick(*g_mod, g_mod->play_status().loads, playing, g_mod->loaded_level(), order);
     }
     tick_wheel_names();
+    tick_pickup_text();  // 0.55.4
     // 0.55.0: the crates' ammo pickups, read only (docs/27 step 1).
     {
         static ammo_probe::Probe s_ammo;
@@ -1789,7 +1862,12 @@ void load(openrac::Mod& mod) {
         }
     }
     if (r2::ui_on(r2::kUiWheel | r2::kUiVendor | r2::kUiPages)) {
+        g_text_hooked = true;
         mod.hook<h::Text_ById>([ok](auto original, std::int32_t id) {
+            if (g_backend && g_backend->ready() && (id == kPickupTextOne || id == kPickupTextMany)) {
+                const std::int32_t at = pickup_text(id, [&](std::int32_t i) { return original(i); });
+                if (at != 0) return at;
+            }
             const std::int32_t r = original(id);
             if (!g_backend || !g_backend->ready()) return r;
             // 0.48.0: the wheel's name for a custom slot (row 33's name id, u16 at +0x48).
