@@ -105,3 +105,7 @@ EQS `debug_logging` for the logs.
 10. **Framework off, EQS on:** wheel 2's custom slots are empty and nothing crashes. Turn the
     framework back on: they come back (if nothing else took the slot).
 11. Repeat 2-8 on PAL and v2.00.
+
+## B3 result (20 Dec)
+
+The project owner tested EQS 2.1.0 with framework 0.54.2 on NTSC-U, PAL and v2.00: PASS. EQS PR #5 approved for merge.
