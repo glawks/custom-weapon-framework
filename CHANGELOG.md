@@ -2,7 +2,9 @@
 
 ## 0.57.0 (20 Dec 2026)
 
-First version prepared for a public release.
+First public release. Smoke-tested in game with Expanded Quick Select 2.1.1 and the Blaster
+example 0.7.0 (vendor purchase, wheel, Weapons page 2, HUD, save and reload, Developer mode on
+and off); every feature passed on NTSC-U v1.01, PAL and NTSC-U v2.00 in 0.52 to 0.56.
 
 - Renamed from `openrac-weapons` to **Custom Weapon Framework**, mod id `custom-weapon-framework`.
   The service is now `custom-weapon-framework/registry` (`ORW_SERVICE_NAME`); the old name is kept
