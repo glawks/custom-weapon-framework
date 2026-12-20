@@ -94,3 +94,6 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   GetLocalizedString call does not go through the Text_ById hook, so it got the port's empty
   slot. 0.55.5 fills slots 4/5 ahead (each time the bound weapon or its look row changes),
   through the text function called by name, and only then points row 33's ids at them.
+- 0.55.5 run: slots filled, but the look's message wraps part of the name in colour codes
+  ("Got %d Ultra \x??Mini-Nuke\x?? ammo", name "Ultra Mini-Nuke"), so the plain search missed.
+  0.55.6 finds the name with codes left out and puts the codes around the weapon's name.

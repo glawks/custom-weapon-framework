@@ -1357,16 +1357,37 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, const std::funct
     const std::string look_name = read(text_of(static_cast<std::int16_t>(g_backend->proxy_row_u32(0x48) & 0xFFFF)));
     const std::string& name = g_registry.def(h)->name;
     bool swapped = false;
+    // 0.55.6: the message can wrap part of the name in colour codes ("Got %d Ultra \x??Mini-Nuke\x??
+    // ammo"), so the name is found with those left out; codes inside it then go around ours.
+    auto printable = [](char c) { return static_cast<unsigned char>(c) >= 32 && static_cast<unsigned char>(c) < 127; };
+    auto find_span = [&](const std::string& want, std::size_t* b, std::size_t* e) {
+        std::string plain;
+        std::vector<std::size_t> at;
+        for (std::size_t i = 0; i < text.size(); ++i)
+            if (printable(text[i])) plain += text[i], at.push_back(i);
+        const std::size_t p = plain.find(want);
+        if (want.empty() || p == std::string::npos) return false;
+        *b = at[p];
+        *e = at[p + want.size() - 1] + 1;
+        // A closing code right after the name belongs to it.
+        while (*e < text.size() && !printable(text[*e])) ++*e;
+        return true;
+    };
     if (!look_name.empty()) {
-        // Case as the message has it: as is, else upper case.
         std::string up = look_name, name_up = name;
         for (char& c : up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
         for (char& c : name_up) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (auto at = text.find(look_name); at != std::string::npos) {
-            text.replace(at, look_name.size(), name);
-            swapped = true;
-        } else if (auto at2 = text.find(up); at2 != std::string::npos) {
-            text.replace(at2, up.size(), name_up);
+        std::size_t b = 0, e = 0;
+        const bool found = find_span(look_name, &b, &e);
+        const bool found_up = !found && find_span(up, &b, &e);
+        if (found || found_up) {
+            std::string codes;
+            for (std::size_t i = b; i < e; ++i)
+                if (!printable(text[i])) codes += text[i];
+            std::string n;  // the message is a printf format: a '%' in the name is doubled
+            for (char c : found ? name : name_up) n += c == '%' ? std::string("%%") : std::string(1, c);
+            const std::string with = codes.size() >= 2 ? std::string(1, codes.front()) + n + std::string(1, codes.back()) : n;
+            text.replace(b, e - b, with);
             swapped = true;
         }
     }
