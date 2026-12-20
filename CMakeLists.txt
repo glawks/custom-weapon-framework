@@ -3,7 +3,10 @@
 #   python3 tools/fetch_sdk.py          # the SDK sdk.lock pins, into .sdk/
 #   cmake -S . -B build -G Ninja
 #   cmake --build build
-#   python3 .sdk/openrac-mod-sdk-*/tools/package_mod.py build/package/<mod> -o dist
+#   python3 .sdk/openrac-mod-sdk-*/tools/package_mod.py build/package/orw_weapons -o dist
+#
+# The mod's manifest (openrac-mod.json) and assets are at the top of the repository; its sources
+# are in src/mod. The borrowed-id probe and the Phase 1 scans live in glawks/custom-weapon-tools.
 cmake_minimum_required(VERSION 3.20)
 project(openrac_custom_weapons_prototype LANGUAGES C CXX)
 
@@ -28,9 +31,6 @@ if(NOT OpenRACMod_DIR)
 endif()
 find_package(OpenRACMod 1.42 REQUIRED)
 
-# Stage 1: the read-only borrowed-id probe.
-add_subdirectory(probes/id-probe)
-
 # Phase 2: the engine-free core (registry), a static library any mod in this repo links.
 add_library(orw_core STATIC src/core/registry.cpp)
 target_include_directories(orw_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
@@ -47,8 +47,17 @@ if(NOT MSVC)
   target_compile_options(orw_rac2 PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-# Phase 3: the prototype mod.
-add_subdirectory(mods/openrac-weapons)
+# The framework mod: the core registry plus the RaC2 proxy backend.
+openrac_add_mod(orw_weapons MANIFEST openrac-mod.json SOURCES src/mod/main.cpp)
+target_include_directories(orw_weapons PRIVATE ${PROJECT_SOURCE_DIR}/src ${PROJECT_SOURCE_DIR}/include ${PROJECT_SOURCE_DIR}/third_party)
+target_link_libraries(orw_weapons PRIVATE orw_rac2)
+set_target_properties(orw_weapons PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+  target_compile_options(orw_weapons PRIVATE -Wall -Wextra)
+endif()
+# 0.39.0: the mod's assets (the test weapons' pictures and icons) go in the package beside the manifest.
+add_custom_command(TARGET orw_weapons POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROJECT_SOURCE_DIR}/assets ${CMAKE_BINARY_DIR}/package/orw_weapons/assets)
 
 # Example weapons live in their own repos (e.g. glawks/blaster-example), on the service.
 

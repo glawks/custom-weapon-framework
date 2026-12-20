@@ -1,6 +1,6 @@
 # Phase 3: what was built and how to test it in game
 
-The mod is `mods/openrac-weapons` (id `openrac-weapons`, 0.3.4). It is built by `build.cmd` / `build.sh` as
+The mod is `mods/openrac-weapons` (at the top of the repository and `src/mod` since 20 Dec 2026; id `openrac-weapons`, 0.3.4). It is built by `build.cmd` / `build.sh` as
 `dist/openrac-weapons-0.3.4-<platform>.zip`.
 It follows [05-phase3-plan.md](05-phase3-plan.md), with the changes listed below.
 

@@ -1,7 +1,6 @@
 #!/bin/sh
 # Builds, tests and packages the custom weapons prototype on Linux or macOS (as build.cmd on Windows):
-# dist/openrac-weapons-<version>-<platform>.zip (the prototype) and
-# dist/openrac-weapons-id-probe-<version>-<platform>.zip (the probe). Needs Python 3, CMake 3.20+ and a C++17 compiler.
+# dist/openrac-weapons-<version>-<platform>.zip. Needs Python 3, CMake 3.20+ and a C++17 compiler.
 #   ./build.sh          build, test, package
 #   ./build.sh clean    the same from a fresh build folder
 set -e
@@ -17,6 +16,5 @@ fi
 cmake --build build
 ctest --test-dir build --output-on-failure
 python3 "$SDK/tools/package_mod.py" build/package/orw_weapons -o dist
-python3 "$SDK/tools/package_mod.py" build/package/orw_id_probe -o dist
 echo
 echo "Done: the archives are in dist/. In the OpenRAC launcher: Mods, Add a mod, and choose it."

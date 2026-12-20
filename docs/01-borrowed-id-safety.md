@@ -4,7 +4,7 @@
 all three releases rules out seven of the twelve candidates (0, 6, 15, 34, 47, 48, 52) and finds
 no code use of the other five (1, 11, 33, 35, 40) in any release. Those five are now blocked
 only on level data that no checked-in file holds. The read-only probe mod in
-[`probes/id-probe`](../probes/id-probe) collects that data on a real disc, and the
+[`probes/id-probe`](https://github.com/glawks/custom-weapon-tools/tree/main/probes/id-probe) (in glawks/custom-weapon-tools since 20 Dec 2026) collects that data on a real disc, and the
 [runtime checklist](#what-runtime-testing-must-show) below says what has to pass before any of
 the five may be used.
 
@@ -17,7 +17,7 @@ The rac2-decomp at OpenRAC's pinned commit `c1fb0816` is 100% matched C on every
 instruction the game can run is searchable as C. Data is not: item records, the weapons-list
 mapping table, vendor prices, crate and moby parameters are bytes on the disc.
 
-Three scans (in [`tools/id-scan`](../tools/id-scan); each takes the decomp checkout as its argument):
+Three scans (in [`tools/id-scan`](https://github.com/glawks/custom-weapon-tools/tree/main/tools/id-scan) of glawks/custom-weapon-tools; each takes the decomp checkout as its argument):
 
 1. `scan_ids.py`: every symbol, readable alias, `base[N]`, `base + N` and raw address that lands
    on a candidate's element of a per-item array: record row, ammo, experience, mod bits, chunk 45,
