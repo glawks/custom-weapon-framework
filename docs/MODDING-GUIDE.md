@@ -123,7 +123,7 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 
 ## 7. Selling it at the vendor
 
-Set `price` (bolts) and the weapon appears in the vendor's own list as a native entry (NTSC-U for now). A price of 0 means not sold. Set `vendor_planet` to a RaC2 level id and it is only sold once the player has visited that planet (the game's own visited flags), as the base game adds weapons planet by planet; 0 sells it from the start. Once a player owns it, the vendor sells its ammo at `ammo_price` bolts a round.
+Set `price` (bolts) and the weapon appears in the vendor's own list as a native entry. A price of 0 means not sold. Set `vendor_planet` to a RaC2 level id and it is only sold once the player has visited that planet (the game's own visited flags), as the base game adds weapons planet by planet; 0 sells it from the start. Once a player owns it, the vendor sells its ammo at `ammo_price` bolts a round.
 
 The vendor's preview shows the weapon's own model. It uses `menu_model_game`/`menu_model_source` (a .glb in an installed game's prepared data, with `menu_model_scale`, `_offset`, `_rotation`), else `model_game`/`model_source`, else the look's model. A weapon that draws its own hand model (as the Blaster example does) passes only the `menu_model_*` fields. The framework sizes and places the preview itself: it scales the mesh to the size of the look weapon's own stock mesh (box diagonal) and raises or lowers it along the spin axis so its middle is as high as the stock weapon's would be. `menu_model_scale` is only a fallback for when the stock mesh cannot be found; authors give the turn (`menu_model_rotation`) so the model stands upright. The setting `vendor_model_scale` scales it for tuning.
 
@@ -146,7 +146,7 @@ Version 1 was laid out afresh in openrac-weapons 0.37.0, before any mod was publ
 ## Limits today
 
 - One borrowed id: only one custom weapon can be in hand at a time.
-- Equip from the quick select wheel, the pause menu's Weapons page 2, or OpenRAC's menu. The wheel has 8 slots; EQS 2.1.0 (in development) adds custom weapons to its extra wheels (docs/25).
-- Menu pages and the wheel names are NTSC-U only for now.
-- The framework runs on NTSC-U, PAL and v2.00. Your weapon's own hard-coded
+- Equip from the quick select wheel, the pause menu's Weapons page 2, or OpenRAC's menu. The wheel has 8 slots; EQS 2.1.0 adds custom weapons to its extra wheels (docs/25).
+- The framework and all its features (wheel, menu pages, pictures, vendor, icons, HUD, crate
+  ammo) run on NTSC-U v1.01, PAL and NTSC-U v2.00. Your weapon's own hard-coded
   addresses decide which discs it supports.

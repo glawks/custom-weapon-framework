@@ -147,7 +147,7 @@
       "type": "bool",
       "default": false,
       "section": "Weapons menu pages (phase 5)",
-      "description": "Logs whether the menu, wheel, vendor, picture and icon addresses hold what they should (read only). Always on for PAL and NTSC-U v2.00 until those features are switched on there; turn it on here to compare with NTSC-U v1.01."
+      "description": "Logs whether the menu, wheel, vendor, picture and icon addresses hold what they should (read only), on any disc. Every feature is on for all three discs since 0.52.0, so this is off unless you turn it on."
     },
     {
       "key": "picture_probe",
@@ -183,7 +183,7 @@
       "type": "bool",
       "default": true,
       "section": "Vendor",
-      "description": "Adds each custom weapon that has a price and is not owned yet to the vendor's own list (NTSC-U). Applies at the next start."
+      "description": "Adds each custom weapon that has a price and is not owned yet to the vendor's own list. Applies at the next start."
     },
     {
       "key": "test_lobber_planet",
