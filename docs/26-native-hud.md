@@ -24,3 +24,14 @@ like this:
 - Setting `native_hud` (on by default). The overlay panel (`hud`) is now off by default and kept as
   an option.
 - Not native: the weapon's name (the game's box has none) and a level-up notice.
+
+## 0.54.1 / 0.54.2: the box itself was hidden
+
+Run 1 (0.54.1 log): the XP path ran (`HUD: ... test-b in hand: XP bar set`), but no weapon box
+showed at all. `UpdateItemStatusHud` reads `present = row +0x00` for the weapon in hand **before**
+its `Item_Colors` call, and draws the icon and the ammo only when it is set. Row 33 keeps +0x00 at
+0 so the proxy stays out of the vendor and the menus.
+
+0.54.2: while a custom weapon is in hand in play, row 33 +0x00 is 1 from the end of each framework
+tick to the start of the next one, so the game's own tick in between sees it. The wheel's
+name (0.48.0) does the same. The vendor's list build and a level load put it back first.

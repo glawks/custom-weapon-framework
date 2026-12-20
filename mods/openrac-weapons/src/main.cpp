@@ -1257,6 +1257,37 @@ void wheel_unswap() {
     g_backend->set_proxy_row_u32(0x8C, g_wheel_swap.w8c);
     g_backend->set_proxy_ammo(g_wheel_swap.ammo);
 }
+// 0.54.2: the game's weapon box (UpdateItemStatusHud) is drawn only when the item in hand's row
+// exists (+0x00, read before any hook runs), and row 33 is kept at 0 so the proxy stays out of the
+// vendor and the menus. While a custom weapon is in hand in play, +0x00 is 1 from the end of each
+// tick to the start of the next (the game's own tick runs between), as the wheel's name does;
+// the vendor's list build and a level load put it back first.
+struct HudSwap {
+    bool on = false;
+    std::uint32_t exists = 0;
+};
+HudSwap g_hud_swap;
+void hud_unswap() {
+    if (!g_hud_swap.on) return;
+    g_hud_swap.on = false;
+    if (g_backend && g_backend->ready()) g_backend->set_proxy_row_u32(0x00, g_hud_swap.exists);
+}
+void hud_swap(bool playing) {
+    if (!g_native_hud || !playing || !g_backend || !g_backend->ready() || g_hud_swap.on) return;
+    const orw::Handle h = g_backend->bound();
+    if (h == orw::kNoWeapon || !g_backend->in_hand(h)) return;
+    const std::uint32_t exists = g_backend->proxy_row_u32(0x00);
+    if (exists != 0) return;
+    g_hud_swap.on = true;
+    g_hud_swap.exists = exists;
+    g_backend->set_proxy_row_u32(0x00, 1);
+    static bool logged = false;
+    if (!logged) {
+        logged = true;
+        log("HUD: row 33 shown as existing while " + g_registry.def(h)->id + " is in hand, for the game's weapon box");
+    }
+}
+
 void wheel_swap(orw::Handle h) {
     g_wheel_swap.on = true;
     g_wheel_swap.exists = g_backend->proxy_row_u32(0x00);
@@ -1356,6 +1387,7 @@ void play_menu_sound(int sound) {
 
 void on_tick() {
     slot_unswap();
+    hud_unswap();    // 0.54.2 (set at the end of the last tick, after the wheel's)
     wheel_unswap();  // 0.48.0
     if (g_vendor_hooked) {
         s_vendor.preview_tune = static_cast<float>(g_mod->setting<double>("vendor_model_scale"));
@@ -1409,6 +1441,7 @@ void on_tick() {
     run_triggers();
     make_hud_snapshot();
     if (playing) store_save_data();
+    hud_swap(playing);  // 0.54.2: last, undone first thing next tick
 }
 
 void on_pad(int port, std::uint8_t* report, int size) {
@@ -1682,6 +1715,7 @@ void load(openrac::Mod& mod) {
             return it->second[4] != 0.0f;
         };
         mod.hook<h::Vendor_BuildList>([ok](auto original, std::int32_t hide) {
+            hud_unswap();  // 0.54.2: row 33 must not exist while the vendor lists items
             if (ok()) s_vendor.before_build(g_registry, *g_backend);
             original(hide);
             if (ok()) s_vendor.build(*g_mod, g_registry, *g_backend);
@@ -1797,6 +1831,7 @@ void load(openrac::Mod& mod) {
         log("this OpenRAC has no overlay: the HUD is off (the menu shows ammo and XP)");
     }
     mod.hook<h::Level_Load>([](auto original, std::int32_t a, std::int32_t b) {
+        g_hud_swap.on = false;  // 0.54.2: the level's rows are loaded afresh
         const std::int32_t result = original(a, b);
         g_backend->level_loaded();
         return result;
