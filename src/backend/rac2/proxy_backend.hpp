@@ -15,6 +15,7 @@
 #include "core/registry.hpp"
 
 #include <array>
+#include <functional>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -196,6 +197,15 @@ public:
     // pickup from a crate) go to the bound weapon. Call at the start of a tick, before tick().
     // Returns the rounds credited (0 none).
     std::int32_t credit_game_ammo(Registry& registry);
+    // 0.56.0 (docs/27 step 2): which weapon a rise in ammo[33] is for when a crate pickup made for
+    // a custom weapon was just collected (kNoWeapon: none, the bound weapon's as before; *amount
+    // gets the pickup's rounds). Set by the mod's pickup tracker; asked only when ammo[33] rose,
+    // again for what is left while it answers a weapon.
+    void set_pickup_target(std::function<Handle(std::int32_t*)> fn) { m_pickup_target = std::move(fn); }
+    // A word of weapon h's look row in the record table (the row its proxy row is copied from).
+    std::uint32_t look_row_u32(const Registry& registry, Handle h, std::uint32_t offset) const {
+        return ready() && registry.valid(h) ? m_engine.table_u32(look_row(registry.presentation(h)), offset) : 0;
+    }
     // 0.55.3: log up to n lines about ammo[33] changes the framework did not make.
     void set_ammo_debug(int n) { m_ammo_debug = n; }
     Handle quick_weapon(int slot) const { return slot >= 0 && slot < 8 ? m_quick_weapon[slot] : kNoWeapon; }
@@ -321,6 +331,7 @@ private:
     std::vector<char> m_quick_given;          // by handle: given a slot by itself already
     bool m_in_save = false;
     int m_ammo_debug = 0;
+    std::function<Handle(std::int32_t*)> m_pickup_target;  // 0.56.0
     std::int32_t m_ammo_written = -1;     // 0.55.1: ammo[33] as sync_ammo last left it (-1 unknown)
     Handle m_ammo_written_for = kNoWeapon; // and for which weapon
     bool m_ammo_paused = false;  // 0.27.0: the vendor shows another weapon's ammo in row 33

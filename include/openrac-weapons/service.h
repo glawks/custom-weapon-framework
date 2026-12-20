@@ -124,6 +124,11 @@ typedef struct orw_weapon_desc {
      * by 32 and made into 256 colours. The same as calling set_icon_pixels. Without either, the
      * look's icon. */
     const char* icon_picture;
+
+    /* Since openrac-weapons 0.56.0: rounds in one of the crates' ammo pickups for this weapon.
+     * 0 means an eighth of its ammo cap (at least 1). Custom weapons that use ammo share the
+     * crates' drops with the stock weapons (each about the same odds). */
+    int32_t pickup_ammo;
 } orw_weapon_desc;
 
 /* What the trigger callback is told each tick the weapon is in hand. */

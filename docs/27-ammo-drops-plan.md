@@ -97,3 +97,16 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
 - 0.55.5 run: slots filled, but the look's message wraps part of the name in colour codes
   ("Got %d Ultra \x??Mini-Nuke\x?? ammo", name "Ultra Mini-Nuke"), so the plain search missed.
   0.55.6 finds the name with codes left out and puts the codes around the weapon's name.
+- 0.55.6 run: PASS ("Got 1 Test Lobber ammo", name coloured as the game's).
+- 0.56.0 (step 2 + `pickup_ammo`): `ammo_drops.hpp`, setting `ammo_drops` (default on; the probe
+  now defaults off). Each new 0xCDB pickup is re-picked once: a game pick of 33 goes to a custom
+  weapon (uniform over the owned ones with ammo, not-full first); a stock pick goes to a custom
+  weapon with probability k/(n+k). The pickup gets item 33 and the weapon's amount
+  (desc `pickup_ammo`, else cap/8, at least 1). On collect the backend asks the tracker which
+  pickups reached state 2 and splits the rise in ammo[33] by their amounts, the rest to the bound
+  weapon, then puts ammo[33] back to the bound weapon's count (0 with nothing bound: unbind now
+  keeps a 0 baseline). For a custom pickup within 10 units of the held moby whose weapon isn't
+  bound, row 33's cap is raised to ammo[33] + amount from the end of a tick to the start of the
+  next (only when ammo[33] is at the cap), and text slots 4/5 get that weapon's message.
+  Known: the extras-unlocked doubling of amounts isn't applied to custom amounts; a pickup for the
+  full bound weapon collected while the cap is raised for another is wasted.

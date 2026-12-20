@@ -133,6 +133,10 @@ Set `menu_picture` (since 0.39.0) to a PNG in your mod's folder, for example `"a
 
 Set `icon_picture` (since 0.41.0) to a PNG in your mod's folder, or call `set_icon_pixels(weapon, rgba, width, height)` with pixels you already have. Any size: the framework fits it into the game's 32 by 32 icon (kept in shape, the rest see-through) and makes it 256 colours. The framework owns the game's icon tables: after each level load it puts every custom weapon's icon in, in one batch, and shows it in the quick select wheel, the HUD and the menus. Your mod must not write the icon tables itself. On a level whose HUD memory is nearly full not every icon fits; the ones that don't show their look's icon there (weapons in quick select come first). See docs/23 for the memory figures.
 
+## 10. Ammo from crates
+
+Since 0.56.0 crates can drop ammo for every owned custom weapon that uses ammo, not only the one in hand. Each gets about the same odds as a stock weapon, with weapons that aren't full first, as in the game. Set `pickup_ammo` to the rounds one pickup gives; 0 means an eighth of the weapon's ammo cap (at least 1). The pickup message uses the game's text for the weapon's look, with your weapon's `name` in place of the look's. The player can turn this off with the setting `ammo_drops`.
+
 ## Service stability
 
 Version 1 was laid out afresh in openrac-weapons 0.37.0, before any mod was published; a mod built against an older `service.h` must be rebuilt (its weapons are refused with "a short or empty description"). 0.41.0 replaced `set_icon` with `set_icon_pixels` in place (experimental work; rebuild against the new `service.h`). Otherwise, from 0.37.0 on, calls and fields already in `service.h` keep their meaning, type and place. New ones are only added at the end of a table or struct, marked with the version that added them, and never in the old struct's tail padding; check `size` before using them. A change that can't be made that way becomes version 2, offered beside version 1. The framework itself is still 0.x and changes inside freely.

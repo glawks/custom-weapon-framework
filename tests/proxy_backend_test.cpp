@@ -382,6 +382,24 @@ void test_game_ammo_pickup_credits_the_bound_weapon() {
     CHECK(f.backend.credit_game_ammo(f.reg) == 0);
     f.tick();
     CHECK(f.reg.state(f.a)->ammo == 120);
+    // 0.56.0: a pickup made for B (not in hand) gives B its rounds; A keeps its count.
+    f.backend.set_ammo_debug(0);
+    f.tick();
+    f.reg.set_ammo(f.b, 5);
+    int asks = 0;
+    f.backend.set_pickup_target([&](std::int32_t* amount) {
+        if (asks++ > 0) return orw::kNoWeapon;
+        *amount = 3;
+        return f.b;
+    });
+    const std::int32_t a_before = f.reg.state(f.a)->ammo;
+    f.game.set_ammo(kProxy, f.game.ammo(kProxy) + 3);
+    CHECK(f.backend.credit_game_ammo(f.reg) == 3);
+    CHECK(f.reg.state(f.b)->ammo == 8);
+    CHECK(f.reg.state(f.a)->ammo == a_before);
+    CHECK(f.game.ammo(kProxy) == a_before);
+    f.backend.set_pickup_target(nullptr);
+    f.reg.set_ammo(f.b, 12);
     // Nor a weapon switch: B's count is written for B.
     f.backend.request_hand(f.reg, f.b);
     f.tick(2);

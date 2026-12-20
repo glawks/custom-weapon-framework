@@ -32,6 +32,7 @@
 #include "icon_store.hpp"
 #include "vendor_native.hpp"
 #include "colors_probe.hpp"
+#include "ammo_drops.hpp"  // 0.56.0
 #include "ammo_probe.hpp"  // 0.32.0: read-only, remove with its hook below
 #include "picture_probe.hpp"  // 0.38.0: read-only, remove with its call in on_frame
 #include "disc_check.hpp"     // 0.46.0: read-only, docs/24 A2
@@ -820,6 +821,9 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
     def.ammo_price = d->ammo_price;
     if (d->price > 0) def.price = d->price;
     def.vendor_planet = d->vendor_planet > 0 ? d->vendor_planet : 0;
+    // 0.56.0: read only when `size` reaches it.
+    if (d->size >= offsetof(orw_weapon_desc, pickup_ammo) + sizeof d->pickup_ammo && d->pickup_ammo > 0)
+        def.pickup_ammo = d->pickup_ammo;
     if (d->model_game && d->model_source && *d->model_game && *d->model_source) {
         def.model = prepare_model(*g_mod, d->model_game, d->model_source);
         if (!def.model.empty() && g_model_centre_ok) {
@@ -1312,35 +1316,79 @@ void wheel_swap(orw::Handle h) {
 bool g_text_hooked = false;
 constexpr std::int32_t kPickupTextOne = 0x7F14, kPickupTextMany = 0x7F15;
 struct PickupText {
-    std::uint32_t look_ids = 0;  // the look's +0x38 word (one | many << 16)
-    orw::Handle for_h = orw::kNoWeapon;
+    orw::Handle slots_for = orw::kNoWeapon;  // whose message slots 4/5 hold now
+    std::uint32_t slots_loads = 0xFFFFFFFFu;
 };
 PickupText g_pickup_text;
-std::string pickup_message(orw::Handle h, std::int16_t look_id, const std::function<std::int32_t(std::int32_t)>& text_of);
-void tick_pickup_text() {
-    if (!g_text_hooked || !g_backend || !g_backend->ready()) return;
-    const orw::Handle h = g_backend->bound();
-    if (h == orw::kNoWeapon) return;
+std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t name_id,
+                           const std::function<std::int32_t(std::int32_t)>& text_of);
+// 0.56.0: slots 4/5 hold weapon h's messages (from h's own look row), and row 33's message ids
+// point at them. Called each tick for the bound weapon, and at the tick's end for the weapon of
+// a custom pickup near the hero (it need not be the one bound).
+void pickup_slots_for(orw::Handle h) {
+    if (!g_text_hooked || !g_backend || !g_backend->ready() || !g_registry.valid(h)) return;
+    if (!g_mod->has_world() || g_mod->loaded_level() < 0) return;
     const std::uint32_t ours = static_cast<std::uint32_t>(kPickupTextOne) | (static_cast<std::uint32_t>(kPickupTextMany) << 16);
-    const std::uint32_t now = g_backend->proxy_row_u32(0x38);
-    if (now == ours && g_pickup_text.for_h == h) return;
-    if (now != ours) g_pickup_text.look_ids = now;  // a fresh copy of the look's row
-    using TextById = std::int32_t (*)(std::int32_t);
-    static TextById text_fn = g_mod->function<TextById>(r2::ui().fn_text_by_id);
-    if (!text_fn) return;  // ids left as the look's
-    const auto text_of = [](std::int32_t id) { return text_fn(id); };
-    const std::uint32_t w = g_pickup_text.look_ids;
-    const std::string one = pickup_message(h, static_cast<std::int16_t>(w & 0xFFFF), text_of);
-    const std::string many = pickup_message(h, static_cast<std::int16_t>(w >> 16), text_of);
-    if (s_vendor.slot_text(*g_mod, 4, one) == 0 || s_vendor.slot_text(*g_mod, 5, many) == 0) return;
-    g_pickup_text.for_h = h;
-    g_backend->set_proxy_row_u32(0x38, ours);
+    const std::uint32_t loads = g_mod->play_status().loads;
+    if (g_pickup_text.slots_for != h || g_pickup_text.slots_loads != loads) {
+        using TextById = std::int32_t (*)(std::int32_t);
+        static TextById text_fn = g_mod->function<TextById>(r2::ui().fn_text_by_id);
+        if (!text_fn) return;  // ids left as the look's
+        const auto text_of = [](std::int32_t id) { return text_fn(id); };
+        const std::uint32_t w = g_backend->look_row_u32(g_registry, h, 0x38);
+        const auto name_id = static_cast<std::int16_t>(g_backend->look_row_u32(g_registry, h, 0x48) & 0xFFFF);
+        const std::string one = pickup_message(h, static_cast<std::int16_t>(w & 0xFFFF), name_id, text_of);
+        const std::string many = pickup_message(h, static_cast<std::int16_t>(w >> 16), name_id, text_of);
+        if (s_vendor.slot_text(*g_mod, 4, one) == 0 || s_vendor.slot_text(*g_mod, 5, many) == 0) return;
+        g_pickup_text.slots_for = h;
+        g_pickup_text.slots_loads = loads;
+    }
+    if (g_backend->proxy_row_u32(0x38) != ours) g_backend->set_proxy_row_u32(0x38, ours);
+}
+void tick_pickup_text() {
+    if (g_backend && g_backend->ready() && g_backend->bound() != orw::kNoWeapon) pickup_slots_for(g_backend->bound());
+}
+
+// 0.56.0 (docs/27 step 2): custom weapons in the crates' drops (ammo_drops.hpp, setting
+// ammo_drops). Row 33's cap is raised for a custom pickup near the hero whose weapon is not the
+// one bound, from the end of a tick to the start of the next.
+ammo_drops::Drops g_drops;
+bool g_drops_on = false;
+struct CapSwap {
+    bool on = false;
+    std::uint32_t saved = 0, set = 0;  // row 33's +0x8C word before and as written
+};
+CapSwap g_cap_swap;
+void cap_unswap() {
+    if (!g_cap_swap.on) return;
+    g_cap_swap.on = false;
+    // Only if no bind rewrote the row meanwhile.
+    if (g_backend && g_backend->ready() && g_backend->proxy_row_u32(0x8C) == g_cap_swap.set)
+        g_backend->set_proxy_row_u32(0x8C, g_cap_swap.saved);
+}
+void drops_end_of_tick(bool playing) {
+    if (!g_drops_on || !playing || !g_backend || !g_backend->ready()) return;
+    std::int32_t amount = 1;
+    const orw::Handle near = g_drops.near(*g_mod, &amount);
+    if (near == orw::kNoWeapon) return;
+    pickup_slots_for(near);  // its name in the message
+    if (near == g_backend->bound()) return;  // the game's own check, as for a stock pickup
+    const std::uint32_t w = g_backend->proxy_row_u32(0x8C);
+    const std::int32_t cap = static_cast<std::int32_t>(w >> 16);
+    const std::int32_t have = g_backend->proxy_ammo();
+    if (have < cap) return;
+    const auto raised = static_cast<std::uint32_t>(std::min<std::int32_t>(have + std::max(amount, 1), 0xFFFF));
+    g_cap_swap.saved = w;
+    g_cap_swap.set = (w & 0xFFFFu) | (raised << 16);
+    g_cap_swap.on = true;
+    g_backend->set_proxy_row_u32(0x8C, g_cap_swap.set);
 }
 // The pickup message for slot 4 (one round) or 5 (more): the look's own text with its name
 // swapped for the weapon's. The game's message box (msg_box_init_localized) looks the id up
 // without going through the Text_ById hook (0.55.4 run: an empty box), so the slots are filled
 // ahead, each time the bound weapon or its look changes.
-std::string pickup_message(orw::Handle h, std::int16_t look_id, const std::function<std::int32_t(std::int32_t)>& text_of) {
+std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t name_id,
+                           const std::function<std::int32_t(std::int32_t)>& text_of) {
     const auto mem = g_mod->memory();
     auto read = [&](std::int32_t at) {
         std::string t;
@@ -1354,7 +1402,7 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, const std::funct
     };
     const std::string look_text = read(text_of(look_id));
     std::string text = look_text;
-    const std::string look_name = read(text_of(static_cast<std::int16_t>(g_backend->proxy_row_u32(0x48) & 0xFFFF)));
+    const std::string look_name = read(text_of(name_id));
     const std::string& name = g_registry.def(h)->name;
     bool swapped = false;
     // 0.55.6: the message can wrap part of the name in colour codes ("Got %d Ultra \x??Mini-Nuke\x??
@@ -1391,7 +1439,9 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, const std::funct
             swapped = true;
         }
     }
-    log("pickup message " + std::to_string(look_id) + ": \"" + look_text + "\" (look name \"" + look_name + "\") -> \"" +
+    static std::set<std::string> logged;  // once per weapon and text
+    if (logged.insert(std::to_string(h) + "/" + std::to_string(look_id)).second)
+        log("pickup message " + std::to_string(look_id) + ": \"" + look_text + "\" (look name \"" + look_name + "\") -> \"" +
         text + "\"" + (swapped ? "" : " (name not found: look's text kept)"));
     return text;
 }
@@ -1480,6 +1530,7 @@ void play_menu_sound(int sound) {
 }
 
 void on_tick() {
+    cap_unswap();  // 0.56.0: before anything reads row 33's cap
     slot_unswap();
     hud_unswap();    // 0.54.2 (set at the end of the last tick, after the wheel's)
     wheel_unswap();  // 0.48.0
@@ -1536,6 +1587,7 @@ void on_tick() {
     }
     tick_wheel_names();
     tick_pickup_text();  // 0.55.4
+    if (g_drops_on) g_drops.tick(*g_mod, g_registry);  // 0.56.0
     // 0.55.0: the crates' ammo pickups, read only (docs/27 step 1).
     {
         static ammo_probe::Probe s_ammo;
@@ -1562,6 +1614,7 @@ void on_tick() {
     run_triggers();
     make_hud_snapshot();
     if (playing) store_save_data();
+    drops_end_of_tick(playing);  // 0.56.0: undone first thing next tick
     hud_swap(playing);  // 0.54.2: last, undone first thing next tick
 }
 
@@ -1755,6 +1808,23 @@ void load(openrac::Mod& mod) {
     g_debug_grant = mod.setting<bool>("debug_grant");
     g_hud = mod.setting<bool>("hud");
     g_native_hud = mod.setting<bool>("native_hud");
+    // 0.56.0: custom weapons in the crates' ammo drops.
+    g_drops_on = verified && mod.setting<bool>("ammo_drops");
+    if (g_drops_on) {
+        g_drops.log = [](const std::string& l) { log(l); };
+        g_drops.held_moby = [] { return g_engine->held_moby(); };
+        g_drops.ammo = [](int i) { return g_backend->item_ammo(i); };
+        g_drops.row = [](int i, std::uint32_t o) { return g_backend->item_row_u32(i, o); };
+        g_drops.owned = [](int i) {
+            return g_mod->memory().read<std::uint8_t>(r2::g_current_disc->owned + static_cast<std::uint32_t>(i)) != 0;
+        };
+        g_drops.pickup_amount = [](orw::Handle h) {
+            const std::int32_t set = g_registry.def(h)->pickup_ammo;
+            return set > 0 ? set : std::max<std::int32_t>(1, g_registry.max_ammo(h) / 8);
+        };
+        g_backend->set_pickup_target([](std::int32_t* amount) { return g_drops.take_collected(*g_mod, amount); });
+        log("ammo drops: custom weapons are in the crates' ammo drops");
+    }
     apply_hide_mode();
     g_backend->set_quick_select(mod.setting<bool>("quick_select"));
     read_page_settings();

@@ -91,7 +91,16 @@ void ProxyBackend::prepare_row(const Registry& registry, Handle h) {
 }
 
 void ProxyBackend::sync_ammo(const Registry& registry) {
-    if (m_bound == kNoWeapon || m_in_save || m_ammo_paused) return;
+    if (m_in_save || m_ammo_paused) return;
+    if (m_bound == kNoWeapon) {
+        // 0.56.0: nothing bound: ammo[33] is kept at 0, the baseline a pickup's rise is read from.
+        if (m_ammo_written != 0 || m_ammo_written_for != kNoWeapon) {
+            if (m_engine.row_ready(kProxyId)) m_engine.set_ammo(kProxyId, 0);
+            m_ammo_written = 0;
+            m_ammo_written_for = kNoWeapon;
+        }
+        return;
+    }
     const WeaponState* st = registry.state(m_bound);
     // Capacity and starting ammo in the row follow the weapon's level (HUD and vendor caps).
     const std::int32_t max = registry.max_ammo(m_bound);
@@ -120,22 +129,49 @@ void ProxyBackend::sync_ammo(const Registry& registry) {
 }
 
 std::int32_t ProxyBackend::credit_game_ammo(Registry& registry) {
-    if (!m_enabled || m_bound == kNoWeapon || m_in_save || m_ammo_paused) return 0;
+    if (!m_enabled || m_in_save || m_ammo_paused) return 0;
     if (m_ammo_debug > 0 && m_ammo_written >= 0 && m_engine.ammo(kProxyId) != m_ammo_written) {
         --m_ammo_debug;
         logf("ammo debug: credit sees ammo[33] %d, last written %d for %s", m_engine.ammo(kProxyId), m_ammo_written,
              m_ammo_written_for == m_bound ? "this weapon" : "another");
     }
+    // 0.56.0: with nothing bound the baseline is the 0 unbind left (a pickup can still be
+    // collected then: the game's check is only ammo[33] below row 33's cap).
     if (m_ammo_written < 0 || m_ammo_written_for != m_bound) return 0;
     const std::int32_t now = m_engine.ammo(kProxyId);
     const std::int32_t rise = now - m_ammo_written;
-    if (rise <= 0 || registry.max_ammo(m_bound) <= 0) return 0;
-    const std::int32_t before = registry.state(m_bound)->ammo;
-    registry.add_ammo(m_bound, rise);
-    const std::int32_t after = registry.state(m_bound)->ammo;
-    logf("ammo: +%d from the game (a pickup) for %s: %d -> %d", rise, registry.def(m_bound)->id.c_str(), before, after);
-    m_ammo_written = now;
-    return after - before;
+    if (rise <= 0) return 0;
+    // Each collected custom pickup takes its own rounds; the rest is the bound weapon's.
+    std::int32_t left = rise, given = 0, to_bound = 0;
+    while (left > 0) {
+        std::int32_t amount = 0;
+        Handle target = m_pickup_target ? m_pickup_target(&amount) : kNoWeapon;
+        if (target == kNoWeapon || !registry.valid(target)) break;
+        const std::int32_t part = amount > 0 ? std::min(amount, left) : left;
+        left -= part;
+        if (target == m_bound) {
+            to_bound += part;
+            continue;
+        }
+        const std::int32_t before = registry.state(target)->ammo;
+        if (registry.max_ammo(target) > 0) registry.add_ammo(target, part);
+        given += registry.state(target)->ammo - before;
+        logf("ammo: +%d from the game (a pickup) for %s (not in hand): %d -> %d", part, registry.def(target)->id.c_str(),
+             before, registry.state(target)->ammo);
+    }
+    to_bound += left;
+    if (to_bound > 0 && m_bound != kNoWeapon) {
+        const std::int32_t before = registry.state(m_bound)->ammo;
+        if (registry.max_ammo(m_bound) > 0) registry.add_ammo(m_bound, to_bound);
+        given += registry.state(m_bound)->ammo - before;
+        logf("ammo: +%d from the game (a pickup) for %s: %d -> %d", to_bound, registry.def(m_bound)->id.c_str(), before,
+             registry.state(m_bound)->ammo);
+    }
+    // ammo[33] holds the bound weapon's count again (0 with nothing bound).
+    const std::int32_t keep = m_bound != kNoWeapon && registry.max_ammo(m_bound) > 0 ? registry.state(m_bound)->ammo : 0;
+    m_engine.set_ammo(kProxyId, keep);
+    m_ammo_written = keep;
+    return given;
 }
 
 void ProxyBackend::unbind() {
@@ -146,7 +182,8 @@ void ProxyBackend::unbind() {
     m_engine.set_owned(kProxyId, false);
     m_engine.set_ammo(kProxyId, 0);
     m_engine.set_xp(kProxyId, 0);
-    m_ammo_written = -1;
+    m_ammo_written = 0;  // 0.56.0: a pickup collected with nothing bound still finds its weapon
+    m_ammo_written_for = kNoWeapon;
     logf("proxy %d unbound", kProxyId);
 }
 
