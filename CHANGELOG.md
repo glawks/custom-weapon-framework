@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.58.0
+## 0.58.0 (20 Dec 2026)
 
 - Kill XP goes to the custom weapon that hit the enemy, even if the player switched to another
   custom weapon before it died (bombs, minions, slow shots). Weapon mods post their hits with the
