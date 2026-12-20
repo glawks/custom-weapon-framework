@@ -1376,8 +1376,11 @@ void drops_end_of_tick(bool playing) {
     const std::uint32_t w = g_backend->proxy_row_u32(0x8C);
     const std::int32_t cap = static_cast<std::int32_t>(w >> 16);
     const std::int32_t have = g_backend->proxy_ammo();
-    if (have < cap) return;
-    const auto raised = static_cast<std::uint32_t>(std::min<std::int32_t>(have + std::max(amount, 1), 0xFFFF));
+    // 0.56.1: room for the whole pickup, not only room to collect it: the game's add clamps to
+    // this cap too, so a nearly full weapon in hand cut another weapon's 15 rounds to 1.
+    const std::int32_t need = have + std::max(amount, 1);
+    if (need <= cap) return;
+    const auto raised = static_cast<std::uint32_t>(std::min<std::int32_t>(need, 0xFFFF));
     g_cap_swap.saved = w;
     g_cap_swap.set = (w & 0xFFFFu) | (raised << 16);
     g_cap_swap.on = true;

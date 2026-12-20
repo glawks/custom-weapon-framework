@@ -110,3 +110,6 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   next (only when ammo[33] is at the cap), and text slots 4/5 get that weapon's message.
   Known: the extras-unlocked doubling of amounts isn't applied to custom amounts; a pickup for the
   full bound weapon collected while the cap is raised for another is wasted.
+- 0.56.0 run: a Rifle pickup collected with the Lobber (19/20) in hand gave the Rifle 1 round:
+  the game's add clamps ammo[33] to row 33's cap (the Lobber's 20). 0.56.1 raises the cap
+  whenever ammo[33] + the pickup's amount would pass it, not only when ammo[33] is at the cap.
