@@ -1,5 +1,5 @@
 // Phase 5 step 5b: a page of custom weapons on the pause menu's Weapons screen (docs/18).
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The Weapons screen draws a fixed grid of 24 cells (relocated 0x259F58 on NTSC-U v1.01; 10 bytes
 // a cell: icon u32 at +0, item id u16 at +6; 4 columns by 6 rows). R2 there shows page 2: one cell

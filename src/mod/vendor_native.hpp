@@ -1,5 +1,5 @@
 // Custom weapons in the vendor's own list (docs/19, 0.26.0). NTSC-U v1.01.
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // From the 0.25.0 hook probe: the vendor's state (relocated 0x21F240) holds 64 entries of 0x18
 // bytes at +0x140 {item, kind (1 ammo), class (the preview model), price text (3291), marked,

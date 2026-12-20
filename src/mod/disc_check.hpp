@@ -1,7 +1,7 @@
 // 0.46.0 (docs/24 step A2): a read-only check of the menu, wheel, vendor, picture and icon
 // addresses on a disc where those features are still off (PAL, NTSC-U v2.00), or on any disc with
 // the setting disc_check on (NTSC-U v1.01 as the known-good comparison).
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 //
 // It never writes game memory. Each check logs once when it first passes, and once (with what it
 // read) when it first fails; a later pass is logged too. Every value comes from discs.hpp
