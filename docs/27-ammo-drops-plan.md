@@ -116,3 +116,5 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
 - 0.56.1 run (20 Dec, NTSC-U): PASS. A Rifle pickup with the Lobber in hand gave the Rifle its
   15 rounds, named "Test Rifle". Steps 1-3 done on NTSC-U; PAL and v2.00 in-game check next
   (same pickup class 0xCDB and data layout in the PAL and US2 decomp files).
+- 20 Dec: PAL and NTSC-U v2.00 PASS (0.56.1): drops for a custom weapon not in hand, with a stock
+  weapon or the wrench in hand. Crate ammo is done on all three discs.

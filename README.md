@@ -21,7 +21,7 @@ Target discs: NTSC-U v1.01 (`ntsc`), PAL (`pal`), NTSC-U v2.00 (`ntsc2`).
 | 4c-b. RACRL's Blaster on the framework | PASS on NTSC-U (racrl-blaster 0.1.2, Windows): RACRL's Blaster Dev 0.5.5 ported as given, with the item, menus, ammo, XP and save moved to the framework; replaces our own rac1-blaster in the packages; fires, draws and gets XP in game | [docs/15-racrl-port-plan.md](docs/15-racrl-port-plan.md), [docs/16-racrl-port-testing.md](docs/16-racrl-port-testing.md) |
 | 6. EQS integration | **done on all three discs** (framework 0.53.x + EQS 2.1.0, released): custom weapons on EQS's extra wheels | [docs/25-eqs-integration.md](docs/25-eqs-integration.md) |
 | Native HUD weapon box | **done on all three discs** (0.54.2) | [docs/26-native-hud.md](docs/26-native-hud.md) |
-| Ammo from crates | 0.56.0 in test on NTSC-U: drops for every owned custom weapon, named pickup message, `pickup_ammo` | [docs/27-ammo-drops-plan.md](docs/27-ammo-drops-plan.md) |
+| Ammo from crates | **done on all three discs** (0.56.1): drops for every owned custom weapon, named pickup message, `pickup_ammo` | [docs/27-ammo-drops-plan.md](docs/27-ammo-drops-plan.md) |
 | 7. SDK extraction | not started | |
 
 Phase 1's result: ids 0, 6, 15, 34, 47, 48 and 52 are used by the game. Ids 1, 11, 33, 35 and 40
