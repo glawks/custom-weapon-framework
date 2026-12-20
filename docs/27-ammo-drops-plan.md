@@ -113,3 +113,6 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
 - 0.56.0 run: a Rifle pickup collected with the Lobber (19/20) in hand gave the Rifle 1 round:
   the game's add clamps ammo[33] to row 33's cap (the Lobber's 20). 0.56.1 raises the cap
   whenever ammo[33] + the pickup's amount would pass it, not only when ammo[33] is at the cap.
+- 0.56.1 run (20 Dec, NTSC-U): PASS. A Rifle pickup with the Lobber in hand gave the Rifle its
+  15 rounds, named "Test Rifle". Steps 1-3 done on NTSC-U; PAL and v2.00 in-game check next
+  (same pickup class 0xCDB and data layout in the PAL and US2 decomp files).
