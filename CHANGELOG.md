@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.58.0
+
+- Kill XP goes to the custom weapon that hit the enemy, even if the player switched to another
+  custom weapon before it died (bombs, minions, slow shots). Weapon mods post their hits with the
+  new service call `post_hit_ex(weapon, hit)`, which takes the same hit as the port's `moby_hit`
+  (any mask). `post_hit` works the same way and no longer needs the weapon in hand.
+- A kill the framework can't trace (a hit posted with `moby_hit`) goes to the custom weapon that
+  fired last, within 5 seconds, instead of the one in hand.
+
 ## 0.57.0 (20 Dec 2026)
 
 First public release. Smoke-tested in game with Expanded Quick Select 2.1.1 and the Blaster

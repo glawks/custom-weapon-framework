@@ -84,8 +84,20 @@ public:
     // value back, or leaves it where the real weapon made the kill.
     // `moby` is the dying moby (0 unknown): its damage record is logged when a custom weapon is
     // bound and no watched item gained (0.5.4 diagnostics).
-    void before_record_death(std::uint32_t moby = 0);
+    // `victim_slot` is the dying moby's slot (-1 unknown), to find the custom weapon whose hit
+    // (note_hit) killed it.
+    void before_record_death(std::uint32_t moby = 0, int victim_slot = -1);
     void after_record_death(Registry& registry);
+
+    // 0.58.0: a weapon mod posted a hit of custom weapon `weapon` on the moby in `victim_slot`
+    // (service post_hit / post_hit_ex). The game credits the hit to the item in hand now; when
+    // that enemy dies within kHitCreditTicks, the gain on that item goes to `weapon`, even after a
+    // switch to another weapon.
+    void note_hit(Handle weapon, int victim_slot);
+    // 0.58.0: `weapon` fired (its mod's shot, or the game's shot of the proxy). A kill on the proxy
+    // with no shot or hit to follow goes to the custom weapon that fired last (within the grace),
+    // not to the one in hand.
+    void note_fired(Handle weapon);
 
     // on_weapon_fire / on_shot_end: the shots in flight and whose they are. `key` is the shot's
     // serial (or its slot where it has none); a shot with no moby (flag ROUNDS) is not kept.
@@ -238,6 +250,16 @@ private:
     // enemy's death animation ends, not at the hit (NTSC-U run 1: a bomb's kill came after the
     // 45 ticks 0.4.1 allowed). 5 seconds; a later shot of the real weapon still wins.
     static constexpr long kShotGraceTicks = 300;
+    // A hit noted by note_hit: whose, on which moby, which item the game credits for it.
+    struct HitNote {
+        int victim;        // moby slot
+        Handle weapon;
+        int credit_item;   // the item in hand when it was posted
+        long tick;
+    };
+    // 10 seconds: the longest seen from hit to recorded death was about 156 ticks.
+    static constexpr long kHitCreditTicks = 600;
+    static constexpr std::size_t kMaxHitNotes = 128;
     static constexpr std::size_t kMaxShots = 64;
     // The items whose experience a kill can raise for a custom weapon.
     static constexpr std::array<int, 3> kWatchedXp = {kProxyId, 30, 42};
@@ -296,6 +318,10 @@ private:
     std::array<std::int32_t, kItems> m_all_xp_before{};
     int m_death_item = -1;
     int m_death_attacker = -1;
+    int m_death_slot = -1;
+    std::vector<HitNote> m_hit_notes;
+    Handle m_last_fired = kNoWeapon;
+    long m_last_fired_tick = 0;
     bool m_in_death = false;
 
     // What the save hook took away from the proxy's bytes.

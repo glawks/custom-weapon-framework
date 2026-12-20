@@ -150,6 +150,18 @@ typedef struct orw_trigger {
 } orw_trigger;
 typedef void (*orw_trigger_fn)(void* user, const orw_trigger* trigger);
 
+/* A hit for post_hit_ex (since 0.58.0). The same layout as the SDK's openrac_hit (OpenRAC
+ * interface 1.9+), so a mod that builds an openrac_hit for moby_hit can pass it as it is. */
+typedef struct orw_hit {
+    uint32_t size;       /* sizeof(orw_hit) (or sizeof(openrac_hit)) */
+    int32_t victim;      /* moby slot */
+    int32_t attacker;    /* moby slot; -1: the hero's held weapon, as post_hit uses */
+    uint32_t mask;       /* the game's hit kind, passed on unchanged (e.g. 0x10001, 0x10000) */
+    float damage;
+    float position[3];
+    float velocity[3];
+} orw_hit;
+
 typedef struct orw_weapon_info {
     uint32_t size;
     int32_t owned;
@@ -207,9 +219,12 @@ typedef struct orw_service_v1 {
     /* Firing (ORW_FIRE_CUSTOM). */
     /* Takes one shot's ammo and starts the cooldown, as the game's own shot would. */
     int32_t (*shoot)(uint32_t weapon);
-    /* Posts a hit to the moby in `victim` (a slot, as moby_list names it) as the weapon in hand:
-     * the game counts the hit, and the kill, for this weapon. `position` and `velocity` may be
-     * null. */
+    /* Posts a hit to the moby in `victim` (a slot, as moby_list names it), with the hero's held
+     * weapon as the attacker and the game's usual mask (0x10001). The kill's experience goes to
+     * `weapon`, even if the player has switched weapons before the enemy dies (since 0.58.0;
+     * before, `weapon` had to be in hand and the kill went to whatever was in hand). `weapon`
+     * must be owned. `position` and `velocity` may be null. To choose the mask or attacker, use
+     * post_hit_ex. */
     int32_t (*post_hit)(uint32_t weapon, int32_t victim, float damage, const float position[3],
                         const float velocity[3]);
 
@@ -251,6 +266,14 @@ typedef struct orw_service_v1 {
      * slot number as last time counts as a new pick (it may be another page's slot). 0 gives it
      * back. Call it from on_mods_loaded. */
     int32_t (*claim_quick_select)(int32_t on);
+
+    /* Since 0.58.0 (check `size` first): posts `hit` to the game exactly as the port's moby_hit
+     * would (victim, attacker, mask, damage, position, velocity unchanged; attacker -1 is filled
+     * with the hero's held weapon) and notes that `weapon` made it, so the enemy's kill gives its
+     * experience to `weapon` even after a switch. Use it in place of moby_hit for every hit of a
+     * custom fire weapon. `weapon` must be owned. ORW_E_INVALID for a bad weapon or hit,
+     * ORW_E_UNAVAILABLE when the game refused the hit. */
+    int32_t (*post_hit_ex)(uint32_t weapon, const orw_hit* hit);
 } orw_service_v1;
 
 #ifdef __cplusplus

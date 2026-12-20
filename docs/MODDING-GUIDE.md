@@ -89,13 +89,29 @@ first, so you'd never see it pressed.
 
 ## 4. Hits and XP
 
-Either:
-- call `post_hit(weapon, victim_slot, damage, pos, vel)`. The game counts the
-  hit, and the kill, for your weapon; or
-- send your own `moby_hit` and set the dying moby's credit byte to 33 before
-  `Moby_RecordDeath` (what the Blaster example does).
+Post every hit of your weapon through the framework, not with the port's
+`moby_hit` (since 0.58.0):
 
-Either way the framework moves the XP to your weapon. Crates never give XP.
+```c
+/* before: api->moby_hit(self, &hit); */
+orw->post_hit_ex(weapon, (const orw_hit *)&hit);  /* same fields, same mask */
+```
+
+`orw_hit` has the same layout as `openrac_hit`, so the hit you already build
+goes through unchanged: victim, attacker, mask (0x10001, 0x10000, ...),
+damage, position and velocity. An attacker of -1 means the hero's held
+weapon. The framework notes which weapon made the hit, so when that enemy
+dies its XP goes to your weapon even if the player has switched to another
+custom weapon in the meantime (bombs, minions, slow bolts). Check the service
+table's `size` before using `post_hit_ex`; on an older framework fall back to
+`moby_hit`.
+
+`post_hit(weapon, victim_slot, damage, pos, vel)` is the short form: the
+held weapon as attacker and mask 0x10001.
+
+A hit posted with `moby_hit` still counts, but the framework can't see it: its
+kill goes to the custom weapon that fired last (`shoot`), or the one in hand.
+Crates never give XP.
 
 ## 5. Model in hand (optional)
 
