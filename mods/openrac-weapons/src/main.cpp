@@ -1459,6 +1459,7 @@ void on_tick() {
                     const orw::Handle h = g_backend->bound();
                     return h != orw::kNoWeapon ? g_registry.def(h)->id : std::string();
                 };
+                g_backend->set_ammo_debug(150);
                 log("ammo probe: on");
             }
             s_ammo.tick(*g_mod);

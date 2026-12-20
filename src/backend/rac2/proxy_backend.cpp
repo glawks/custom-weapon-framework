@@ -103,7 +103,16 @@ void ProxyBackend::sync_ammo(const Registry& registry) {
     }
     // An endless weapon (max_ammo 0) has capacity 0 in its row, which the game reads as endless.
     const std::int32_t want = max > 0 ? st->ammo : 0;
-    if (m_engine.ammo(kProxyId) != want) m_engine.set_ammo(kProxyId, want);
+    if (m_engine.ammo(kProxyId) != want) {
+        // 0.55.3 (ammo_probe): who changed ammo[33] behind the framework's back.
+        if (m_ammo_debug > 0) {
+            --m_ammo_debug;
+            logf("ammo debug: sync writes ammo[33] %d -> %d (last written %d for %s, bound %s)", m_engine.ammo(kProxyId),
+                 want, m_ammo_written, m_ammo_written_for == m_bound ? "this weapon" : "another",
+                 registry.def(m_bound)->id.c_str());
+        }
+        m_engine.set_ammo(kProxyId, want);
+    }
     m_ammo_written = want;
     m_ammo_written_for = m_bound;
     // The proxy keeps no experience of its own.
@@ -112,6 +121,11 @@ void ProxyBackend::sync_ammo(const Registry& registry) {
 
 std::int32_t ProxyBackend::credit_game_ammo(Registry& registry) {
     if (!m_enabled || m_bound == kNoWeapon || m_in_save || m_ammo_paused) return 0;
+    if (m_ammo_debug > 0 && m_engine.ammo(kProxyId) != m_ammo_written) {
+        --m_ammo_debug;
+        logf("ammo debug: credit sees ammo[33] %d, last written %d for %s", m_engine.ammo(kProxyId), m_ammo_written,
+             m_ammo_written_for == m_bound ? "this weapon" : "another");
+    }
     if (m_ammo_written < 0 || m_ammo_written_for != m_bound) return 0;
     const std::int32_t now = m_engine.ammo(kProxyId);
     const std::int32_t rise = now - m_ammo_written;

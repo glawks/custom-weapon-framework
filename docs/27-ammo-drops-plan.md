@@ -76,3 +76,9 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   after_game_save sync wrote the weapon's count back between the pickup and on_tick. 0.55.2
   credits the rise first in before_game_save, before a shot (Weapon_TakeAmmo, custom_shot) and
   at the start of the backend tick. Test extended for the save and shot cases.
+- 0.55.2 run: still lost, no credit line. Checked: the game's give is level function
+  weapon_add_ammo (func_L00_002D3FB8, through hook stub 0x0026F740); it caps at the row the
+  record byte points to, which for 33 is the row the framework writes (cap 20), so the cap is
+  not the cause. 0.55.3 adds `ammo debug:` lines (with ammo_probe on, up to 150): each time the
+  credit sees ammo[33] differ from what the framework last wrote, and each time the sync writes
+  over a value it did not set. They show who moves ammo[33] after a pickup.
