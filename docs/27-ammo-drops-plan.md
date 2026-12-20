@@ -90,3 +90,7 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   text slots 4/5 (0x7F14/0x7F15); Text_ById answers them with the look's own message with the
   look's name (row +0x48) swapped for the weapon's (as is, else in capitals). Logged once as
   `pickup message: ...`. Debug lines now only for a known baseline.
+- 0.55.4 run: empty message box, and no `pickup message` line: msg_box_init_localized's
+  GetLocalizedString call does not go through the Text_ById hook, so it got the port's empty
+  slot. 0.55.5 fills slots 4/5 ahead (each time the bound weapon or its look row changes),
+  through the text function called by name, and only then points row 33's ids at them.
