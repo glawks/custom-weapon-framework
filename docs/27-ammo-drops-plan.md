@@ -54,3 +54,10 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
 2. The re-pick and credit (1, 2), with the setting `ammo_drops` (default on).
 3. The name in the message (3), then `pickup_ammo` (4).
 4. A disc check, then PAL and v2.00.
+
+## Status
+
+- Step 1 built in 0.55.0: `src/ammo_probe.hpp`, setting `ammo_probe` (default on, read-only).
+  It logs lines starting `ammo probe:` for each new pickup (item, amount, message ids, bound
+  weapon, pool not full / full), item and state changes (ammo before/after, ammo[33]) and
+  pickups that go away. At most 200 lines per load. Run pending.

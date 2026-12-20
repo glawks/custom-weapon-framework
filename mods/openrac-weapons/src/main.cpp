@@ -29,7 +29,8 @@
 #include "menu_pages.hpp"
 #include "icon_store.hpp"
 #include "vendor_native.hpp"
-#include "colors_probe.hpp"  // 0.32.0: read-only, remove with its hook below
+#include "colors_probe.hpp"
+#include "ammo_probe.hpp"  // 0.32.0: read-only, remove with its hook below
 #include "picture_probe.hpp"  // 0.38.0: read-only, remove with its call in on_frame
 #include "disc_check.hpp"     // 0.46.0: read-only, docs/24 A2
 #include "weapon_picture.hpp"
@@ -1438,6 +1439,28 @@ void on_tick() {
         g_icons.tick(*g_mod, g_mod->play_status().loads, playing, g_mod->loaded_level(), order);
     }
     tick_wheel_names();
+    // 0.55.0: the crates' ammo pickups, read only (docs/27 step 1).
+    {
+        static ammo_probe::Probe s_ammo;
+        static const bool on = g_mod->setting<bool>("ammo_probe");
+        if (on) {
+            if (!s_ammo.log) {
+                s_ammo.log = [](const std::string& l) { log(l); };
+                s_ammo.held_moby = [] { return g_engine->held_moby(); };
+                s_ammo.ammo = [](int i) { return g_backend->item_ammo(i); };
+                s_ammo.row = [](int i, std::uint32_t o) { return g_backend->item_row_u32(i, o); };
+                s_ammo.owned = [](int i) {
+                    return g_mod->memory().read<std::uint8_t>(r2::g_current_disc->owned + static_cast<std::uint32_t>(i)) != 0;
+                };
+                s_ammo.bound = [] {
+                    const orw::Handle h = g_backend->bound();
+                    return h != orw::kNoWeapon ? g_registry.def(h)->id : std::string();
+                };
+                log("ammo probe: on");
+            }
+            s_ammo.tick(*g_mod);
+        }
+    }
     run_triggers();
     make_hud_snapshot();
     if (playing) store_save_data();
