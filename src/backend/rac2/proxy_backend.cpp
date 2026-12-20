@@ -274,6 +274,9 @@ void ProxyBackend::tick(Registry& registry) {
                                                          : m_tick - s.fired > 3600;
                                  }),
                   m_shots.end());
+    m_hit_notes.erase(std::remove_if(m_hit_notes.begin(), m_hit_notes.end(),
+                                     [this](const HitNote& n) { return m_tick - n.tick > kHitCreditTicks; }),
+                      m_hit_notes.end());
 
     // A new level (or the same one after a death): every row was loaded again, so the proxy's
     // row is the borrowed id's own until it is prepared again. The game has put the wrench in
@@ -293,6 +296,8 @@ void ProxyBackend::tick(Registry& registry) {
         m_restore_tries = kRestoreTries;
         registry.set_active(kNoWeapon);
         m_shots.clear();  // the level's mobys are gone
+        m_hit_notes.clear();
+        m_last_fired = kNoWeapon;
         if (m_bound != kNoWeapon) prepare_row(registry, m_bound);
     }
 
@@ -519,6 +524,7 @@ void ProxyBackend::before_take_ammo(Registry& registry, int item) {
     if (!m_enabled || m_bound == kNoWeapon || resolve(item) != kProxyId) return;
     credit_game_ammo(registry);  // 0.55.2: a pickup this tick, before the shot's sync
     const Result r = registry.fire(m_bound);
+    note_fired(m_bound);
     if (r != Result::Ok) {
         logf("shot of %s while it could not fire: %s", registry.def(m_bound)->id.c_str(), to_string(r));
     }
@@ -592,13 +598,38 @@ Handle ProxyBackend::earner(int item) const {
         }
     }
     if (best) return best->weapon;
-    if (item == kProxyId) return m_bound;
+    if (item == kProxyId) {
+        // 0.58.0: a custom fire weapon's shots are its mod's, never followed here; its kill goes
+        // to the custom weapon that fired last, not to the one in hand after a switch.
+        if (m_last_fired != kNoWeapon && m_tick - m_last_fired_tick <= kShotGraceTicks) return m_last_fired;
+        return m_bound;
+    }
     if (m_bound != kNoWeapon && m_engine.hand() == kProxyId && item == look_item(m_bound_look)) return m_bound;
     return kNoWeapon;
 }
 
-void ProxyBackend::before_record_death(std::uint32_t moby) {
+void ProxyBackend::note_hit(Handle weapon, int victim_slot) {
+    if (!m_enabled || weapon == kNoWeapon || victim_slot < 0) return;
+    const HitNote note{victim_slot, weapon, m_engine.hand(), m_tick};
+    for (HitNote& n : m_hit_notes) {
+        if (n.victim == victim_slot) {
+            n = note;  // the last custom hit on it counts
+            return;
+        }
+    }
+    if (m_hit_notes.size() >= kMaxHitNotes) m_hit_notes.erase(m_hit_notes.begin());
+    m_hit_notes.push_back(note);
+}
+
+void ProxyBackend::note_fired(Handle weapon) {
+    if (!m_enabled || weapon == kNoWeapon) return;
+    m_last_fired = weapon;
+    m_last_fired_tick = m_tick;
+}
+
+void ProxyBackend::before_record_death(std::uint32_t moby, int victim_slot) {
     if (!m_enabled || m_in_death) return;
+    m_death_slot = victim_slot;
     for (std::size_t i = 0; i < kWatchedXp.size(); ++i) m_xp_before[i] = m_engine.xp(kWatchedXp[i]);
     for (int i = 0; i < kItems; ++i) m_all_xp_before[static_cast<std::size_t>(i)] = m_engine.xp(i);
     m_death_item = m_engine.death_record_item(moby, &m_death_attacker);
@@ -628,8 +659,35 @@ void ProxyBackend::after_record_death(Registry& registry) {
                  watched ? "yes" : "none", others.empty() ? " none" : others.c_str());
         }
     }
+    // 0.58.0: a custom weapon's mod posted the last hit on this enemy (note_hit): the gain on the
+    // item the game credited for that hit is that weapon's, whatever is in hand now.
+    int hit_item = -1;
+    if (m_death_slot >= 0) {
+        for (auto it = m_hit_notes.begin(); it != m_hit_notes.end(); ++it) {
+            if (it->victim != m_death_slot || m_tick - it->tick > kHitCreditTicks) continue;
+            const HitNote note = *it;
+            m_hit_notes.erase(it);
+            if (note.credit_item < 0 || note.credit_item >= kItems || !registry.def(note.weapon)) break;
+            const std::int32_t before = m_all_xp_before[static_cast<std::size_t>(note.credit_item)];
+            const std::int32_t gain = m_engine.xp(note.credit_item) - before;
+            if (gain <= 0) break;
+            hit_item = note.credit_item;
+            const WeaponDef* def = registry.def(note.weapon);
+            const double scaled = std::floor(static_cast<double>(gain) * def->xp_scale + 0.5);
+            const auto amount = static_cast<std::uint32_t>(std::clamp(scaled, 0.0, 4294967295.0));
+            std::uint32_t levels = 0;
+            const Result r = registry.add_xp(note.weapon, amount, &levels);
+            m_engine.set_xp(note.credit_item, before);
+            const WeaponState* st = registry.state(note.weapon);
+            logf("kill: xp[%d] +%d -> %s +%u (its hit %ld ticks before; now %u, level %u%s): %s", note.credit_item,
+                 gain, def->id.c_str(), amount, m_tick - note.tick, st->xp, st->level, levels ? ", LEVEL UP" : "",
+                 to_string(r));
+            break;
+        }
+    }
     for (std::size_t i = 0; i < kWatchedXp.size(); ++i) {
         const int item = kWatchedXp[i];
+        if (item == hit_item) continue;
         const std::int32_t before = m_xp_before[i];
         const std::int32_t gain = m_engine.xp(item) - before;
         if (gain <= 0) continue;
@@ -681,7 +739,10 @@ Result ProxyBackend::custom_shot(Registry& registry, Handle h) {
     if (!in_hand(h)) return Result::NotAvailable;
     credit_game_ammo(registry);  // 0.55.2
     const Result r = registry.fire(h);
-    if (r == Result::Ok) sync_ammo(registry);
+    if (r == Result::Ok) {
+        sync_ammo(registry);
+        note_fired(h);
+    }
     return r;
 }
 

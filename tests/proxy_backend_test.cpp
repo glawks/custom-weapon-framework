@@ -857,6 +857,61 @@ void test_thrown_bomb_credits_its_weapon_after_a_switch() {
     CHECK(f.reg.state(f.b)->xp == 210 && f.game.xp(42) == 570);
 }
 
+// 0.58.0: a custom fire weapon's mod posts its hits through the service (note_hit). The game
+// credits each hit to the item in hand (33); the kill is the weapon that hit, even after a switch.
+void test_custom_hit_credits_its_weapon_after_a_switch() {
+    Fixture f;
+    f.tick();
+    f.backend.request_hand(f.reg, f.a);
+    f.tick();
+    f.tick();
+    CHECK(f.reg.active() == f.a);
+    f.backend.note_hit(f.a, 7);  // A hits the enemy in slot 7
+    f.backend.request_hand(f.reg, f.b);
+    f.tick(3);
+    CHECK(f.reg.active() == f.b);
+    // It dies 2 seconds later while B is in hand: A's.
+    f.tick(120);
+    f.backend.before_record_death(0x1000u, 7);
+    f.game.set_xp(kProxy, f.game.xp(kProxy) + 40);
+    f.backend.after_record_death(f.reg);
+    CHECK(f.reg.state(f.a)->xp == 40);
+    CHECK(f.reg.state(f.b)->xp == 0);
+    CHECK(f.game.xp(kProxy) == 0);
+    // Another enemy no custom hit touched: the old rule (nothing fired: the one in hand).
+    f.backend.before_record_death(0x2000u, 8);
+    f.game.set_xp(kProxy, f.game.xp(kProxy) + 10);
+    f.backend.after_record_death(f.reg);
+    CHECK(f.reg.state(f.b)->xp == 10 && f.reg.state(f.a)->xp == 40);
+    // A note is used once, and expires.
+    f.backend.note_hit(f.a, 9);
+    f.tick(700);
+    f.backend.before_record_death(0x3000u, 9);
+    f.game.set_xp(kProxy, f.game.xp(kProxy) + 5);
+    f.backend.after_record_death(f.reg);
+    CHECK(f.reg.state(f.a)->xp == 40 && f.reg.state(f.b)->xp == 15);
+}
+
+// 0.58.0: with no shot or hit to follow, a kill on the proxy goes to the custom weapon that fired
+// last (within the grace), not to the one in hand.
+void test_unfollowed_kill_goes_to_the_last_weapon_that_fired() {
+    Fixture f;
+    f.tick();
+    f.backend.request_hand(f.reg, f.a);
+    f.tick();
+    f.tick();
+    f.backend.note_fired(f.a);
+    f.backend.request_hand(f.reg, f.b);
+    f.tick(3);
+    CHECK(f.reg.active() == f.b);
+    kill(f, kProxy, 30);
+    CHECK(f.reg.state(f.a)->xp == 30 && f.reg.state(f.b)->xp == 0);
+    // Past the grace: the one in hand again.
+    f.tick(400);
+    kill(f, kProxy, 20);
+    CHECK(f.reg.state(f.a)->xp == 30 && f.reg.state(f.b)->xp == 20);
+}
+
 void test_real_and_custom_bombs_together() {
     Fixture f;
     f.tick();
@@ -1085,6 +1140,8 @@ int main() {
     test_quick_select_per_slot();
     test_quick_select_claimed_by_a_paged_wheel();
     test_thrown_bomb_credits_its_weapon_after_a_switch();
+    test_custom_hit_credits_its_weapon_after_a_switch();
+    test_unfollowed_kill_goes_to_the_last_weapon_that_fired();
     test_real_and_custom_bombs_together();
     test_proxy_xp_with_nothing_bound_is_dropped();
     test_xp_scale();

@@ -53,7 +53,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.57.0";
+constexpr const char* kModVersion = "0.58.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -889,24 +889,45 @@ int32_t svc_shoot(uint32_t weapon) {
     return to_orw(g_backend->custom_shot(g_registry, weapon));
 }
 
-int32_t svc_post_hit(uint32_t weapon, int32_t victim, float damage, const float position[3], const float velocity[3]) {
-    if (!g_registry.valid(weapon) || victim < 0 || !(damage >= 0.0f)) return ORW_E_INVALID;
-    if (!g_backend->in_hand(weapon)) return ORW_E_NOT_IN_HAND;
-    // The hit's attacker is the hero's held moby (the hidden look under the model): the game
-    // counts its hits as the item in hand, 33, whose kills go to the bound weapon (docs/13).
-    const std::uint32_t held = g_engine->held_moby();
-    const int attacker = held != 0 ? g_mod->moby_slot_of(held) : -1;
-    if (attacker < 0) return ORW_E_UNAVAILABLE;
+int32_t svc_post_hit_ex(uint32_t weapon, const orw_hit* in) {
+    if (!g_registry.valid(weapon) || in == nullptr || in->size < sizeof(orw_hit) || in->victim < 0 ||
+        !(in->damage >= 0.0f))
+        return ORW_E_INVALID;
+    if (!g_registry.state(weapon)->owned) return ORW_E_UNAVAILABLE;
     openrac_hit hit{};
+    hit.victim = in->victim;
+    hit.attacker = in->attacker;
+    hit.mask = in->mask;
+    hit.damage = in->damage;
+    for (int i = 0; i < 3; ++i) {
+        hit.position[i] = in->position[i];
+        hit.velocity[i] = in->velocity[i];
+    }
+    if (hit.attacker < 0) {
+        // The hero's held moby (the hidden look under a model): the game counts its hits as the
+        // item in hand (docs/13).
+        const std::uint32_t held = g_engine->held_moby();
+        hit.attacker = held != 0 ? g_mod->moby_slot_of(held) : -1;
+        if (hit.attacker < 0) return ORW_E_UNAVAILABLE;
+    }
+    if (!g_mod->moby_hit(hit)) return ORW_E_UNAVAILABLE;
+    // 0.58.0: the kill is this weapon's, even after a switch (ProxyBackend::note_hit).
+    g_backend->note_hit(weapon, hit.victim);
+    return ORW_OK;
+}
+
+int32_t svc_post_hit(uint32_t weapon, int32_t victim, float damage, const float position[3], const float velocity[3]) {
+    orw_hit hit{};
+    hit.size = sizeof hit;
     hit.victim = victim;
-    hit.attacker = attacker;
+    hit.attacker = -1;
     hit.mask = 0x10001u;
     hit.damage = damage;
     for (int i = 0; i < 3; ++i) {
         hit.position[i] = position ? position[i] : 0.0f;
         hit.velocity[i] = velocity ? velocity[i] : 0.0f;
     }
-    return g_mod->moby_hit(hit) ? ORW_OK : ORW_E_UNAVAILABLE;
+    return svc_post_hit_ex(weapon, &hit);
 }
 
 int32_t svc_model_frame(uint32_t weapon, float out[16]) {
@@ -1035,6 +1056,7 @@ orw_service_v1 make_service() {
     s.register_weapon = svc_register;
     s.shoot = svc_shoot;
     s.post_hit = svc_post_hit;
+    s.post_hit_ex = svc_post_hit_ex;  // 0.58.0
     s.model_frame = svc_model_frame;
     s.info = svc_info;
     s.grant_and_equip = svc_grant_and_equip;
@@ -1977,7 +1999,7 @@ void load(openrac::Mod& mod) {
     });
     mod.hook<h::Moby_RecordDeath>([](auto original, std::uint32_t moby, std::int32_t a, std::int32_t b) {
         // A kill's experience goes to the custom weapon that made it (docs/07-phase4-plan.md).
-        g_backend->before_record_death(moby);
+        g_backend->before_record_death(moby, moby != 0 ? g_mod->moby_slot_of(moby) : -1);
         original(moby, a, b);
         g_backend->after_record_death(g_registry);
     });
@@ -2077,4 +2099,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.57.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.58.0", load)
