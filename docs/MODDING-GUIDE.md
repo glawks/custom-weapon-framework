@@ -1,7 +1,8 @@
-# Making a custom weapon for openrac-weapons
+# Making a custom weapon for the Custom Weapon Framework
 
-For mod authors. The framework is experimental (service v1, Going Commando,
-SDK 1.42). Working example: [glawks/blaster-example](https://github.com/glawks/blaster-example)
+For mod authors. The framework's mod id is `custom-weapon-framework` (it was `openrac-weapons`
+before 0.57.0; "openrac-weapons x.y" below means the framework's version x.y). Service v1,
+Going Commando, SDK 1.42. Working example: [glawks/blaster-example](https://github.com/glawks/blaster-example)
 (C, RACRL's RaC1 Blaster ported onto the framework; GPL-3.0, in its own repo).
 
 ## What the framework does for you
@@ -10,7 +11,11 @@ SDK 1.42). Working example: [glawks/blaster-example](https://github.com/glawks/b
   rows, the inventory, the vendor or the save.
 - Keeps its ammo, XP and level in its own save data.
 - Gives kill XP to your weapon, not to the stock weapon whose look it borrows.
-- Puts it in hand from its tab in OpenRAC's menu, and blocks the stock fire.
+- Lets the player put it in hand from quick select or the Weapons screen's page 2, buy it
+  and its ammo at the vendor, and blocks the stock fire.
+- In **Developer mode** (setting, Developer section) adds two test weapons and a Custom
+  weapons tab in OpenRAC's menu that can give, take away, put in hand and refill any custom
+  weapon, yours included, and set its XP. Turn it on while you build your weapon.
 - Lets crates drop its ammo, alongside the stock weapons' (section 10).
 
 ## What your mod does
@@ -20,7 +25,7 @@ The weapon itself: its shots, its model (optional), its sounds and its hits.
 ## 1. Manifest
 
 ```json
-"requires": [{ "id": "openrac-weapons", "version": ">=0.8.0" }]
+"requires": [{ "id": "custom-weapon-framework", "version": ">=0.57.0" }]
 ```
 
 This makes your mod load after the framework. Add `"reads_games": ["rac1"]` if
@@ -64,6 +69,11 @@ api->on_mods_loaded(mod, find_framework, NULL);
 ```
 
 In C++: `mod.service<orw_service_v1>(ORW_SERVICE_NAME, 1)` in `on_mods_loaded`.
+
+The service is `custom-weapon-framework/registry` (`ORW_SERVICE_NAME`). Framework versions
+before 0.57.0 offered it as `openrac-weapons/registry` (`ORW_SERVICE_NAME_OLD`); to work with
+those too, try that name when the first is not found, and leave `requires` out (or make it
+optional) so your mod still loads.
 
 Ids are `<your mod id>/<name>`: lowercase letters, digits, `-` and `_`.
 
@@ -125,7 +135,7 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 
 Set `price` (bolts) and the weapon appears in the vendor's own list as a native entry. A price of 0 means not sold. Set `vendor_planet` to a RaC2 level id and it is only sold once the player has visited that planet (the game's own visited flags), as the base game adds weapons planet by planet; 0 sells it from the start. Once a player owns it, the vendor sells its ammo at `ammo_price` bolts a round.
 
-The vendor's preview shows the weapon's own model. It uses `menu_model_game`/`menu_model_source` (a .glb in an installed game's prepared data, with `menu_model_scale`, `_offset`, `_rotation`), else `model_game`/`model_source`, else the look's model. A weapon that draws its own hand model (as the Blaster example does) passes only the `menu_model_*` fields. The framework sizes and places the preview itself: it scales the mesh to the size of the look weapon's own stock mesh (box diagonal) and raises or lowers it along the spin axis so its middle is as high as the stock weapon's would be. `menu_model_scale` is only a fallback for when the stock mesh cannot be found; authors give the turn (`menu_model_rotation`) so the model stands upright. The setting `vendor_model_scale` scales it for tuning.
+The vendor's preview shows the weapon's own model. It uses `menu_model_game`/`menu_model_source` (a .glb in an installed game's prepared data, with `menu_model_scale`, `_offset`, `_rotation`), else `model_game`/`model_source`, else the look's model. A weapon that draws its own hand model (as the Blaster example does) passes only the `menu_model_*` fields. The framework sizes and places the preview itself: it scales the mesh to the size of the look weapon's own stock mesh (box diagonal) and raises or lowers it along the spin axis so its middle is as high as the stock weapon's would be. `menu_model_scale` is only a fallback for when the stock mesh cannot be found; authors give the turn (`menu_model_rotation`) so the model stands upright. In Developer mode the settings `vendor_model_scale` and `vendor_model_turn_x/y/z` scale and turn it live, to find the values to bake in.
 
 ## 8. Its picture on the Weapons screen
 
@@ -146,7 +156,7 @@ Version 1 was laid out afresh in openrac-weapons 0.37.0, before any mod was publ
 ## Limits today
 
 - One borrowed id: only one custom weapon can be in hand at a time.
-- Equip from the quick select wheel, the pause menu's Weapons page 2, or OpenRAC's menu. The wheel has 8 slots; EQS 2.1.0 adds custom weapons to its extra wheels (docs/25).
+- Equip from the quick select wheel, the pause menu's Weapons page 2, or (Developer mode) OpenRAC's menu. The wheel has 8 slots; EQS 2.1.1 adds custom weapons to its extra wheels (docs/25).
 - The framework and all its features (wheel, menu pages, pictures, vendor, icons, HUD, crate
   ammo) run on NTSC-U v1.01, PAL and NTSC-U v2.00. Your weapon's own hard-coded
   addresses decide which discs it supports.

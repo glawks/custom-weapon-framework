@@ -31,10 +31,7 @@
 #include "menu_pages.hpp"
 #include "icon_store.hpp"
 #include "vendor_native.hpp"
-#include "colors_probe.hpp"
 #include "ammo_drops.hpp"  // 0.56.0
-#include "ammo_probe.hpp"  // 0.32.0: read-only, remove with its hook below
-#include "picture_probe.hpp"  // 0.38.0: read-only, remove with its call in on_frame
 #include "disc_check.hpp"     // 0.46.0: read-only, docs/24 A2
 #include "weapon_picture.hpp"
 #define STB_IMAGE_IMPLEMENTATION
@@ -54,7 +51,9 @@ namespace {
 
 namespace r2 = orw::rac2;
 
-constexpr const char* kModId = "openrac-weapons";
+constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
+// The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
+constexpr const char* kModVersion = "0.57.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -78,7 +77,12 @@ orw::Handle g_weapon_a = orw::kNoWeapon;
 orw::Handle g_weapon_b = orw::kNoWeapon;
 orw::Handle g_weapon_c = orw::kNoWeapon;
 
-bool g_debug_grant = true;
+bool g_debug_grant = false;  // 0.57.0: the developer setting's (test weapons given when bound)
+// 0.57.0: setting "developer": the test weapons, the developer menu tab and the settings in the
+// Developer section. Off: those settings read as their defaults.
+bool g_developer = false;
+template <class T>
+T dev_setting(const char* key, T off);
 bool g_hud = false;         // 0.54.0: the overlay panel, off by default (the game's own box is used)
 bool g_native_hud = true;   // 0.54.0: the game's weapon box shows the custom weapon's XP bar
 bool g_verified = false;
@@ -293,12 +297,13 @@ std::string prepare_model(openrac::Mod& mod, const std::string& game, const std:
 }
 
 // Setting "hide_mode": how the held Lancer is hidden under a custom weapon's own model.
-void apply_hide_mode() {
-    const std::string mode = g_mod->setting<std::string>("hide_mode");
-    const int m = mode == "visuals" ? 1 : mode == "hide" ? 2 : mode == "none" ? 3 : 0;
-    g_engine->set_hide_mode(m);
-    log("held weapon hide mode: " + mode);
+template <class T>
+T dev_setting(const char* key, T off) {
+    return g_developer ? g_mod->setting<T>(key) : off;
 }
+
+// 0.57.0: always both (moby_hide + moby_visuals(-1)): only both together hide it (phase 4b).
+void apply_hide_mode() { g_engine->set_hide_mode(0); }
 // 0.39.0 (docs/22): each weapon's own Weapons-screen picture, made at registration.
 std::map<orw::Handle, weapon_picture::Picture> g_pictures;
 
@@ -378,7 +383,7 @@ void register_test_weapons() {
     // Experience is in the game's own units (the per-item XP array's, compared by the game as
     // value >> 5), so a kill is worth to a custom weapon what it is worth to the look's weapon.
     orw::WeaponDef a;
-    a.id = "openrac-weapons/test-a";
+    a.id = "custom-weapon-framework/test-a";
     a.name = "Test Rifle";
     a.description = "Phase 4 test: Lancer look, fast shots, four levels with more ammo each.";
     a.presentation = ProxyBackend::look(30);
@@ -392,7 +397,7 @@ void register_test_weapons() {
     a.price = 5000;  // 0.24.0: sold at the vendor's custom page
 
     orw::WeaponDef b;
-    b.id = "openrac-weapons/test-b";
+    b.id = "custom-weapon-framework/test-b";
     b.name = "Test Lobber";
     b.description = "Phase 4 test: Gravity Bomb look, slow bombs; its look changes at level 3.";
     b.presentation = ProxyBackend::look(42);
@@ -405,8 +410,8 @@ void register_test_weapons() {
     b.level_presentation = {0, 0, ProxyBackend::look(42, ProxyBackend::kMaxVersions)};  // its last row
     b.ammo_price = 100;
     b.price = 15000;
-    // 0.40.0: test of vendor_planet (setting test_lobber_planet, 7 = Siberius).
-    b.vendor_planet = static_cast<std::int32_t>(std::lround(g_mod->setting<double>("test_lobber_planet")));
+    // 0.40.0: a test of vendor_planet: sold once Siberius (7) has been visited.
+    b.vendor_planet = 7;
 
     for (auto [def, out] : {std::pair{&a, &g_weapon_a}, std::pair{&b, &g_weapon_b}}) {
         if (!ProxyBackend::valid_presentations(*def)) {
@@ -1072,19 +1077,20 @@ void run_triggers() {
 // Where page 2's icons go over the Weapons grid (settings, live: phase 5 step 5b calibration).
 void read_page_settings() {
     if (!g_pages) return;
-    g_pages->off_x = static_cast<float>(g_mod->setting<double>("page_icon_x"));
-    g_pages->off_y = static_cast<float>(g_mod->setting<double>("page_icon_y"));
-    g_pages->size = static_cast<float>(g_mod->setting<double>("page_icon_size"));
-    g_pages->text_x = static_cast<float>(g_mod->setting<double>("page_text_x"));
-    g_pages->text_y = static_cast<float>(g_mod->setting<double>("page_text_y"));
-    g_pages->editor_x = static_cast<float>(g_mod->setting<double>("editor_page_x"));
-    g_pages->editor_y = static_cast<float>(g_mod->setting<double>("editor_page_y"));
-    g_pages->probe_cells33 = g_mod->setting<bool>("colors_probe_cells33");  // 0.33.0 probe
-    g_pages->native = g_mod->setting<bool>("native_pages");                // 0.35.0
+    // 0.57.0: the calibration nudges and the probes' settings are gone (their measured defaults).
+    g_pages->off_x = 0.0f;
+    g_pages->off_y = 0.0f;
+    g_pages->size = 28.0f;
+    g_pages->text_x = 0.0f;
+    g_pages->text_y = 0.0f;
+    g_pages->editor_x = 0.0f;
+    g_pages->editor_y = 0.0f;
+    g_pages->probe_cells33 = false;
+    g_pages->native = true;  // 0.35.0: page 2 drawn by the game
     g_pages->prev_keys.read(g_mod->setting<std::string>("page_prev_key"), "L2");  // 0.53.2
     g_pages->next_keys.read(g_mod->setting<std::string>("page_next_key"), "R2");
-    g_wheel_name_x = static_cast<float>(g_mod->setting<double>("wheel_name_x"));
-    g_wheel_name_y = static_cast<float>(g_mod->setting<double>("wheel_name_y"));
+    g_wheel_name_x = 0.0f;
+    g_wheel_name_y = 0.0f;
 }
 
 // 0.44.0: the ring's (Quick Select editor) and wheel's colours for a custom slot. Both colour a
@@ -1538,10 +1544,10 @@ void on_tick() {
     hud_unswap();    // 0.54.2 (set at the end of the last tick, after the wheel's)
     wheel_unswap();  // 0.48.0
     if (g_vendor_hooked) {
-        s_vendor.preview_tune = static_cast<float>(g_mod->setting<double>("vendor_model_scale"));
-        s_vendor.preview_turn[0] = static_cast<float>(g_mod->setting<double>("vendor_model_turn_x"));
-        s_vendor.preview_turn[1] = static_cast<float>(g_mod->setting<double>("vendor_model_turn_y"));
-        s_vendor.preview_turn[2] = static_cast<float>(g_mod->setting<double>("vendor_model_turn_z"));
+        s_vendor.preview_tune = static_cast<float>(dev_setting<double>("vendor_model_scale", 1.0));
+        s_vendor.preview_turn[0] = static_cast<float>(dev_setting<double>("vendor_model_turn_x", 0.0));
+        s_vendor.preview_turn[1] = static_cast<float>(dev_setting<double>("vendor_model_turn_y", 0.0));
+        s_vendor.preview_turn[2] = static_cast<float>(dev_setting<double>("vendor_model_turn_z", 0.0));
     }
     // 0.27.0: row 33 shows the ammo of a custom ammo entry under the vendor's cursor, else its own.
     if (g_vendor_hooked && g_vendor_on && g_backend && g_backend->ready()) s_vendor.update(*g_mod, g_registry, *g_backend);
@@ -1591,29 +1597,6 @@ void on_tick() {
     tick_wheel_names();
     tick_pickup_text();  // 0.55.4
     if (g_drops_on) g_drops.tick(*g_mod, g_registry);  // 0.56.0
-    // 0.55.0: the crates' ammo pickups, read only (docs/27 step 1).
-    {
-        static ammo_probe::Probe s_ammo;
-        static const bool on = g_mod->setting<bool>("ammo_probe");
-        if (on) {
-            if (!s_ammo.log) {
-                s_ammo.log = [](const std::string& l) { log(l); };
-                s_ammo.held_moby = [] { return g_engine->held_moby(); };
-                s_ammo.ammo = [](int i) { return g_backend->item_ammo(i); };
-                s_ammo.row = [](int i, std::uint32_t o) { return g_backend->item_row_u32(i, o); };
-                s_ammo.owned = [](int i) {
-                    return g_mod->memory().read<std::uint8_t>(r2::g_current_disc->owned + static_cast<std::uint32_t>(i)) != 0;
-                };
-                s_ammo.bound = [] {
-                    const orw::Handle h = g_backend->bound();
-                    return h != orw::kNoWeapon ? g_registry.def(h)->id : std::string();
-                };
-                g_backend->set_ammo_debug(150);
-                log("ammo probe: on");
-            }
-            s_ammo.tick(*g_mod);
-        }
-    }
     run_triggers();
     make_hud_snapshot();
     if (playing) store_save_data();
@@ -1761,7 +1744,7 @@ void on_game_changed() {
 }
 
 void load(openrac::Mod& mod) {
-    if (mod.game() != "rac2") throw openrac::Error("openrac-weapons is for Ratchet & Clank: Going Commando");
+    if (mod.game() != "rac2") throw openrac::Error("the Custom Weapon Framework is for Ratchet & Clank: Going Commando");
     g_disc = r2::find_disc(mod.version());
     if (g_disc == nullptr) throw openrac::Error("unknown Going Commando disc: " + std::string(mod.version()));
     g_mod = &mod;
@@ -1800,7 +1783,11 @@ void load(openrac::Mod& mod) {
     g_engine = std::make_unique<r2::SdkEngine>(mod, *g_disc, kLogPrefix);
     g_backend = std::make_unique<r2::ProxyBackend>(*g_engine, verified, verified ? "rac2-proxy" : "rac2-off");
 
-    register_test_weapons();
+    g_developer = mod.setting<bool>("developer");
+    if (g_developer) {
+        log("developer mode: the test weapons, the developer menu tab and the Developer settings are on");
+        register_test_weapons();
+    }
     g_registry.observe([](orw::Event e, orw::Handle h) {
         if (e != orw::Event::LevelUp) return;
         g_level_up_ticks = 120;
@@ -1808,8 +1795,8 @@ void load(openrac::Mod& mod) {
             ammo_text(h));
     });
 
-    g_debug_grant = mod.setting<bool>("debug_grant");
-    g_hud = mod.setting<bool>("hud");
+    g_debug_grant = g_developer;
+    g_hud = dev_setting<bool>("hud", false);
     g_native_hud = mod.setting<bool>("native_hud");
     // 0.56.0: custom weapons in the crates' ammo drops.
     g_drops_on = verified && mod.setting<bool>("ammo_drops");
@@ -1831,12 +1818,11 @@ void load(openrac::Mod& mod) {
     apply_hide_mode();
     g_backend->set_quick_select(mod.setting<bool>("quick_select"));
     read_page_settings();
-    g_wheel_native = r2::ui_on(r2::kUiWheel) && mod.setting<bool>("wheel_native_text");
+    g_wheel_native = r2::ui_on(r2::kUiWheel);  // 0.48.0: the game writes the wheel's name and ammo
     if (mod.has_settings_set()) {
         mod.on_settings([] {
-            g_hud = g_mod->setting<bool>("hud");
+            g_hud = dev_setting<bool>("hud", false);
             g_native_hud = g_mod->setting<bool>("native_hud");
-            g_debug_grant = g_mod->setting<bool>("debug_grant");
             apply_hide_mode();
             g_backend->set_quick_select(g_mod->setting<bool>("quick_select"));
             read_page_settings();
@@ -1858,9 +1844,9 @@ void load(openrac::Mod& mod) {
         g_icons.log = [](const std::string& l) { log(l); };
         // 0.42.0 (docs/23 milestone 4): stand-in icons, for the probe.
         {
-            const std::string m = g_mod->setting<std::string>("icon_standin");
-            g_icons.standin = m == "8" ? 8 : m == "16" ? 16 : m == "32" ? 32 : 0;
-            g_icons.max_slots = static_cast<int>(std::lround(g_mod->setting<double>("icon_slots")));
+            const std::string m = "16";  // 0.42.0: 16 by 16 stand-ins (docs/23 milestone 4)
+            g_icons.standin = 16;
+            g_icons.max_slots = 24;
             if (g_pages) g_pages->extra_sharp = [](std::vector<icon_store::Store::SharpPage>& v) { g_icons.sharp_pages(v); };
             if (g_pages) {
                 g_pages->icon_handle = [](std::uint32_t key) { return g_icons.handle_of_key(key); };
@@ -1938,11 +1924,8 @@ void load(openrac::Mod& mod) {
     }
     if (r2::ui_on(r2::kUiWheel | r2::kUiPages)) {
         // 0.35.0: Item_Colors: page 2 of the Weapons screen drawn by the game (menu_pages.hpp
-        // native_colors, docs/21), and the read-only probe (colors_probe.hpp, setting colors_probe).
+        // native_colors, docs/21), and the ring/wheel/HUD slot colours and XP bars.
         {
-            static colors_probe::Probe s_colors;
-            static bool s_probe = g_mod->setting<bool>("colors_probe");
-            s_colors.log = [](const std::string& l) { log(l); };
             mod.hook<h::Item_Colors>([](auto original, std::int32_t item, std::uint32_t a, std::uint32_t b, std::uint32_t c) {
                 slot_unswap();  // 0.45.0: the last slot's XP bar inputs back
                 original(item, a, b, c);
@@ -1950,9 +1933,7 @@ void load(openrac::Mod& mod) {
                     if (g_pages) g_pages->native_colors(*g_mod, g_registry, *g_backend, [&] { original(item, a, b, c); });
                     slot_colors(item, [&] { original(item, a, b, c); });
                 }
-                if (s_probe) s_colors.seen(*g_mod, item, c);
             });
-            if (s_probe) log("colors probe: on");
         }
     }
     if (r2::ui_on(r2::kUiWheel | r2::kUiVendor | r2::kUiPages)) {
@@ -2038,25 +2019,18 @@ void load(openrac::Mod& mod) {
         if (g_pages && g_backend->ready()) g_pages->tick(*g_mod, g_registry, *g_backend);
         // 0.46.0 (docs/24 A2): the read-only address check, on a disc whose features are still off
         // (PAL, v2.00) or with the setting disc_check on (NTSC-U v1.01 as the comparison).
-        static bool s_check_on = r2::ui().features != r2::kUiAll || g_mod->setting<bool>("disc_check");
+        static bool s_check_on = r2::ui().features != r2::kUiAll || dev_setting<bool>("disc_check", false);
         static disc_check::Check s_check;
         if (s_check_on) {
             if (!s_check.log) s_check.log = [](const std::string& l) { log(l); };
             s_check.tick(*g_mod);
         }
-        // 0.38.0 read-only probe: the pause menus' weapon picture (docs/22).
-        static bool s_pic = g_mod->setting<bool>("picture_probe") && std::string(g_disc->version) == "ntsc";
-        static picture_probe::Probe s_pictures;
-        if (s_pic) {
-            if (!s_pictures.log) s_pictures.log = [](const std::string& l) { log(l); };
-            s_pictures.tick(*g_mod);
-        }
     });
     mod.on_pad([](int port, std::uint8_t* report, int size) { on_pad(port, report, size); });
-    make_menu(mod);
+    if (g_developer) make_menu(mod);  // 0.57.0: the developer tab only in developer mode
     // Phase 4c-1: what the game's own hits look like (the Lancer's mask, damage and attacker), to
     // copy rather than guess. on_moby_hit is one mod's, so it is asked for only when turned on.
-    if (mod.setting<bool>("log_hits")) {
+    if (dev_setting<bool>("log_hits", false)) {
         try {
             mod.on_moby_hit([](void*, const openrac_hit* hit) -> int {
                 if (g_hits_logged >= 200 || hit->attacker < 0) return 0;
@@ -2092,14 +2066,15 @@ void load(openrac::Mod& mod) {
     }
 
     if (verified) {
-        log(std::string("loaded on ") + g_disc->version + ": proxy id " +
-            std::to_string(r2::ProxyBackend::kProxyId) + "; the test weapons are in OpenRAC's menu, tab Custom weapons");
+        log(std::string("Custom Weapon Framework ") + kModVersion + " loaded on " + g_disc->version + ": proxy id " +
+            std::to_string(r2::ProxyBackend::kProxyId) +
+            (g_developer ? "; developer mode: the test weapons are in OpenRAC's menu, tab Custom weapons" : ""));
     } else {
-        log(std::string("loaded on ") + g_disc->version +
+        log(std::string("Custom Weapon Framework ") + kModVersion + " loaded on " + g_disc->version +
             ": this disc's borrowed id is not verified yet, so custom weapons are off");
     }
 }
 
 }  // namespace
 
-OPENRAC_MOD_CPP("openrac-weapons", "0.16.2", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.57.0", load)

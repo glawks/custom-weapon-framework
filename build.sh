@@ -1,6 +1,6 @@
 #!/bin/sh
-# Builds, tests and packages the custom weapons prototype on Linux or macOS (as build.cmd on Windows):
-# dist/openrac-weapons-<version>-<platform>.zip. Needs Python 3, CMake 3.20+ and a C++17 compiler.
+# Builds, tests and packages the Custom Weapon Framework on Linux or macOS (as build.cmd on Windows):
+# dist/custom-weapon-framework-<version>-<platform>.zip. Needs Python 3, CMake 3.20+ and a C++17 compiler.
 #   ./build.sh          build, test, package
 #   ./build.sh clean    the same from a fresh build folder
 set -e

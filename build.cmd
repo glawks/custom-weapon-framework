@@ -1,6 +1,6 @@
 @echo off
-rem Builds, tests and packages the custom weapons prototype on Windows.
-rem It makes the installable mod dist\openrac-weapons-<version>-windows-x86_64.zip.
+rem Builds, tests and packages the Custom Weapon Framework on Windows.
+rem It makes the installable mod dist\custom-weapon-framework-<version>-windows-x86_64.zip.
 rem Needs Python 3, CMake 3.20+ and Visual Studio 2019+ (or its Build Tools) with C++.
 rem Ninja is used when found; otherwise the Visual Studio generator.
 rem   build.cmd            build, test, package

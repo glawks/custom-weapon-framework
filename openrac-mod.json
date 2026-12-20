@@ -1,10 +1,10 @@
 {
   "format": 2,
-  "id": "openrac-weapons",
-  "name": "Custom weapons (prototype)",
-  "version": "0.56.1",
+  "id": "custom-weapon-framework",
+  "name": "Custom Weapon Framework",
+  "version": "0.57.0",
   "author": "glawks",
-  "description": "Prototype of the custom weapon framework, Phase 4c: custom weapons shown through one borrowed item id (33), each with its own ammo, XP and levels saved in the mod. Other mods add weapons through its service (openrac-weapons/registry), with their own model in hand and their own fire (the RaC1 Blaster mod). All three Going Commando discs. Its tab in OpenRAC's menu, Custom weapons, puts weapons in hand.",
+  "description": "Lets other mods add their own weapons to Ratchet & Clank: Going Commando (NTSC-U v1.01, PAL, NTSC-U v2.00). Each custom weapon has its own ammo, XP, levels, icon, picture and save, and shows in quick select, the Weapons screen, the HUD and the vendor like a stock weapon; crates drop its ammo. Weapon mods register through the service custom-weapon-framework/registry. On its own it adds no weapons: turn on Developer mode for two test weapons.",
   "license": "GPL-3.0-or-later",
   "assets": "assets",
   "api": "1.42",
@@ -33,343 +33,35 @@
   ],
   "settings": [
     {
-      "key": "debug_grant",
-      "multiplayer": "own",
-      "name": "Give the test weapons when bound",
-      "type": "bool",
-      "default": true,
-      "description": "A test weapon the save does not own yet is given (with its starting ammo) the first time it is put in hand from the menu."
-    },
-    {
-      "key": "hud",
-      "multiplayer": "own",
-      "name": "Custom weapon HUD panel (overlay)",
-      "type": "bool",
-      "default": false,
-      "description": "An extra panel at the bottom left while a custom weapon is in hand: its name, ammo, level and XP bar. Off by default: the game's own weapon box shows the custom weapon (see native_hud)."
-    },
-    {
       "key": "native_hud",
-      "multiplayer": "own",
-      "name": "Custom weapon in the game's HUD",
+      "name": "Custom weapons in the game's HUD",
       "type": "bool",
       "default": true,
-      "description": "The game's own weapon box shows a custom weapon in hand with its own icon, ammo, level colour and XP bar, as for a stock weapon."
-    },
-    {
-      "key": "hide_mode",
-      "multiplayer": "own",
-      "name": "Hide the held stock weapon by",
-      "type": "choice",
-      "default": "both",
-      "choices": [
-        {
-          "value": "both",
-          "name": "moby_hide and moby_visuals"
-        },
-        {
-          "value": "visuals",
-          "name": "moby_visuals only"
-        },
-        {
-          "value": "hide",
-          "name": "moby_hide only"
-        },
-        {
-          "value": "none",
-          "name": "Not hidden"
-        }
-      ],
-      "section": "Models in hand",
-      "description": "How the stock weapon in hand is hidden under a custom weapon's own model. Only both together hide it (phase 4b testing)."
+      "description": "The game's own weapon box shows a custom weapon in hand: its icon, ammo, level colour and XP bar.",
+      "multiplayer": "own"
     },
     {
       "key": "quick_select",
-      "multiplayer": "own",
-      "name": "Custom weapon in quick select (phase 5)",
+      "name": "Custom weapons in quick select",
       "type": "bool",
       "default": true,
-      "section": "Quick select (phase 5)",
-      "description": "Each custom weapon you put in hand from the menu takes the first empty quick select slot (once), and that slot keeps meaning that weapon. Clear a slot in the game's quick select to take it out. The slots are kept in the mod's save data and come back when the save loads. NTSC-U v1.01 tells slots apart; on PAL and v2.00 a slot brings back the last custom weapon. Turn off with Expanded Quick Select on."
-    },
-    {
-      "key": "native_pages",
-      "multiplayer": "own",
-      "name": "Page 2 drawn by the game",
-      "type": "bool",
-      "default": true,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Page 2 of the Weapons screen and of the Quick Select editor is drawn by the game itself: each custom weapon's own icon, colours and XP bar in its cell. Off: the framework draws them over empty cells (the earlier way). Applies the next time page 2 is opened."
-    },
-    {
-      "key": "icon_standin",
-      "multiplayer": "own",
-      "name": "Custom icons drawn as (milestone 4 test)",
-      "type": "choice",
-      "default": "16",
-      "choices": [
-        {
-          "value": "off",
-          "name": "full 32x32 pictures in game memory (2 KB each)"
-        },
-        {
-          "value": "8",
-          "name": "8x8 stand-ins, picture drawn by the port"
-        },
-        {
-          "value": "16",
-          "name": "16x16 stand-ins, picture drawn by the port"
-        },
-        {
-          "value": "32",
-          "name": "32x32 stand-ins sharing one palette, picture drawn by the port"
-        }
-      ],
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Test of smaller custom icons in the game's HUD memory (docs/23, milestone 4). Applies at the next start."
-    },
-    {
-      "key": "icon_slots",
-      "multiplayer": "own",
-      "name": "Custom icon slots a level (stand-ins)",
-      "type": "float",
-      "default": 24,
-      "min": 1,
-      "max": 24,
-      "step": 1,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "The most custom icons the game holds at once (fewer if the level's HUD memory is short). Weapons take turns in them: quick select first, then the weapon in hand, the vendor's shown entries, owned weapons. Set it low (2) to test the turns. Applies at the next level load."
-    },
-    {
-      "key": "disc_check",
-      "multiplayer": "own",
-      "name": "Disc address check (log only)",
-      "type": "bool",
-      "default": false,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Logs whether the menu, wheel, vendor, picture and icon addresses hold what they should (read only), on any disc. Every feature is on for all three discs since 0.52.0, so this is off unless you turn it on."
-    },
-    {
-      "key": "picture_probe",
-      "multiplayer": "own",
-      "name": "Weapon picture probe (log only)",
-      "type": "bool",
-      "default": false,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Logs where the pause menus' weapon picture is streamed from, and saves each picture it sees to the mod's data folder (picture-probe). Reads only; changes nothing. Applies at the next start."
-    },
-    {
-      "key": "colors_probe",
-      "multiplayer": "own",
-      "name": "Item colours probe (log only)",
-      "type": "bool",
-      "default": false,
-      "section": "Vendor",
-      "description": "Logs each call the menus make to the item colour function (Weapons screen, Quick Select editor, the wheel) to find out which menus call it and how their cells can be told apart. Reads only; changes nothing. Applies at the next start."
-    },
-    {
-      "key": "colors_probe_cells33",
-      "multiplayer": "own",
-      "name": "Item colours probe: page 2 cells as 33",
-      "type": "bool",
-      "default": false,
-      "section": "Vendor",
-      "description": "Test only. Page 2's weapon cells (Weapons screen and Quick Select editor) hold item 33 instead of 0, so the game draws them itself (the bound weapon's look, under the framework's icons) and the colours probe can log each one. In the editor, item 33 is also marked as existing while page 2 is open. Turn off after the test. Applies the next time page 2 is opened."
+      "description": "A custom weapon put in hand from a menu takes the first empty quick select slot, and that slot keeps it, across saves.",
+      "multiplayer": "own"
     },
     {
       "key": "vendor_shop",
-      "multiplayer": "own",
       "name": "Sell custom weapons and their ammo at vendors",
       "type": "bool",
       "default": true,
-      "section": "Vendor",
-      "description": "Adds each custom weapon that has a price and is not owned yet to the vendor's own list. Applies at the next start."
+      "description": "Custom weapons that have a price are sold in the vendor's own list, and their ammo once owned. Applies at the next start.",
+      "multiplayer": "own"
     },
     {
-      "key": "test_lobber_planet",
-      "multiplayer": "own",
-      "name": "Test Lobber: sold from planet",
-      "type": "float",
-      "default": 7,
-      "min": 0,
-      "max": 63,
-      "step": 1,
-      "section": "Vendor",
-      "description": "Test of vendor_planet: the RaC2 level id from which the vendor sells the Test Lobber (it is sold once you have visited that planet). 0 sells it from the start; 7 is Siberius. Applies at the next start."
-    },
-    {
-      "key": "vendor_model_scale",
-      "multiplayer": "own",
-      "name": "Vendor preview model size",
-      "type": "float",
-      "default": 1.0,
-      "min": 0.05,
-      "max": 20.0,
-      "step": 0.05,
-      "section": "Vendor",
-      "description": "Scales a custom weapon's own model in the vendor's preview (times the weapon mod's own scale), for tuning."
-    },
-    {
-      "key": "vendor_model_turn_x",
-      "multiplayer": "own",
-      "name": "Vendor preview model turn X",
-      "type": "float",
-      "default": 0.0,
-      "min": -180.0,
-      "max": 180.0,
-      "step": 15.0,
-      "section": "Vendor",
-      "description": "Turns a custom weapon's own model in the vendor's preview about x (side to side), in degrees, added to the weapon mod's own turn. For tuning; applies at once."
-    },
-    {
-      "key": "vendor_model_turn_y",
-      "multiplayer": "own",
-      "name": "Vendor preview model turn Y",
-      "type": "float",
-      "default": 0.0,
-      "min": -180.0,
-      "max": 180.0,
-      "step": 15.0,
-      "section": "Vendor",
-      "description": "Turns a custom weapon's own model in the vendor's preview about y, in degrees, added to the weapon mod's own turn. For tuning; applies at once."
-    },
-    {
-      "key": "vendor_model_turn_z",
-      "multiplayer": "own",
-      "name": "Vendor preview model turn Z",
-      "type": "float",
-      "default": 0.0,
-      "min": -180.0,
-      "max": 180.0,
-      "step": 15.0,
-      "section": "Vendor",
-      "description": "Turns a custom weapon's own model in the vendor's preview about z (up), in degrees, added to the weapon mod's own turn. For tuning; applies at once."
-    },
-    {
-      "key": "log_hits",
-      "multiplayer": "own",
-      "name": "Log the game's hits (phase 4c probe)",
-      "type": "bool",
-      "default": false,
-      "section": "Hit probe (phase 4c)",
-      "description": "Logs the first 200 hits the game posts with an attacker (mask, damage, attacker), to see what the Lancer's hits look like. Takes the game's hit callback, which only one mod can have: leave off when another mod needs it. Applies at the next start."
-    },
-    {
-      "key": "page_icon_x",
-      "multiplayer": "own",
-      "name": "Page 2 icon nudge across",
-      "type": "float",
-      "default": 0.0,
-      "min": -100.0,
-      "max": 100.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the custom weapon icons on page 2 across (the game's 512 by 448 picture), on top of the measured cell position."
-    },
-    {
-      "key": "page_icon_y",
-      "multiplayer": "own",
-      "name": "Page 2 icon nudge down",
-      "type": "float",
-      "default": 0.0,
-      "min": -100.0,
-      "max": 100.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the custom weapon icons on page 2 down, on top of the measured cell position."
-    },
-    {
-      "key": "page_icon_size",
-      "multiplayer": "own",
-      "name": "Page 2 icon size",
-      "type": "float",
-      "default": 28.0,
-      "min": 8.0,
-      "max": 96.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "How big each custom weapon icon is drawn on page 2."
-    },
-    {
-      "key": "editor_page_x",
-      "multiplayer": "own",
-      "name": "Editor page 2 nudge across",
-      "type": "float",
-      "default": 0.0,
-      "min": -250.0,
-      "max": 250.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the custom weapon icons, name and ammo on the Quick Select editor's page 2 across."
-    },
-    {
-      "key": "editor_page_y",
-      "multiplayer": "own",
-      "name": "Editor page 2 nudge down",
-      "type": "float",
-      "default": 0.0,
-      "min": -250.0,
-      "max": 250.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the custom weapon icons, name and ammo on the Quick Select editor's page 2 down."
-    },
-    {
-      "key": "page_text_x",
-      "multiplayer": "own",
-      "name": "Page 2 name and ammo nudge across",
-      "type": "float",
-      "default": 0.0,
-      "min": -150.0,
-      "max": 150.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the highlighted custom weapon's name and ammo text across, on top of where the game writes its own weapon's."
-    },
-    {
-      "key": "page_text_y",
-      "multiplayer": "own",
-      "name": "Page 2 name and ammo nudge down",
-      "type": "float",
-      "default": 0.0,
-      "min": -150.0,
-      "max": 150.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the highlighted custom weapon's name and ammo text down (negative: up)."
-    },
-    {
-      "key": "wheel_native_text",
-      "multiplayer": "own",
-      "name": "Wheel name and ammo drawn by the game",
+      "key": "ammo_drops",
+      "name": "Custom weapon ammo from crates",
       "type": "bool",
       "default": true,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "The quick select wheel writes a custom slot's own name and ammo itself (needs a restart). Off: the overlay writes them, moved by the two nudges below."
-    },
-    {
-      "key": "wheel_name_x",
-      "multiplayer": "own",
-      "name": "Wheel name nudge across",
-      "type": "float",
-      "default": 0.0,
-      "min": -200.0,
-      "max": 200.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the custom weapon's name in the middle of the quick select wheel across (the game's 512 by 448 picture; 0 is where the game writes its own names)."
-    },
-    {
-      "key": "wheel_name_y",
-      "multiplayer": "own",
-      "name": "Wheel name nudge down",
-      "type": "float",
-      "default": 0.0,
-      "min": -200.0,
-      "max": 200.0,
-      "step": 0.5,
-      "section": "Weapons menu pages (phase 5)",
-      "description": "Moves the custom weapon's name in the middle of the quick select wheel down (negative: up)."
+      "description": "Crates can drop ammo for every owned custom weapon, with about the same odds as each stock weapon. The pickup message names the weapon. Applies at the next start."
     },
     {
       "key": "page_prev_key",
@@ -386,18 +78,87 @@
       "description": "Keyboard/mouse only: shows page 2 (custom weapons) of the Weapons grid, as R2 does on a pad."
     },
     {
-      "key": "ammo_drops",
-      "name": "Custom weapon ammo from crates",
-      "type": "bool",
-      "default": true,
-      "description": "Crates can drop ammo for every owned custom weapon, not only the one in hand, with about the same odds as each stock weapon. The pickup message names the weapon. Takes effect at the next start."
-    },
-    {
-      "key": "ammo_probe",
-      "name": "Ammo pickup probe (read only)",
+      "key": "developer",
+      "name": "Developer mode",
       "type": "bool",
       "default": false,
-      "description": "Logs each ammo pickup from a crate: its item and amount, the pool the game picked from, and the ammo before and after it is collected (docs/27). Writes nothing."
+      "description": "For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (put in hand, give, take away, refill, XP), and the settings below. Applies at the next start.",
+      "section": "Developer"
+    },
+    {
+      "key": "vendor_model_scale",
+      "name": "Vendor preview size",
+      "type": "float",
+      "default": 1.0,
+      "min": 0.05,
+      "max": 20.0,
+      "step": 0.05,
+      "description": "Developer mode: scales a custom weapon's model in the vendor's preview, to find the value for its menu_model_scale.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "vendor_model_turn_x",
+      "name": "Vendor preview turn X",
+      "type": "float",
+      "default": 0.0,
+      "min": -180.0,
+      "max": 180.0,
+      "step": 15.0,
+      "description": "Developer mode: turns a custom weapon's model in the vendor's preview about x (side to side), in degrees, added to its menu_model_rotation. Live.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "vendor_model_turn_y",
+      "name": "Vendor preview turn Y",
+      "type": "float",
+      "default": 0.0,
+      "min": -180.0,
+      "max": 180.0,
+      "step": 15.0,
+      "description": "Developer mode: turns a custom weapon's model in the vendor's preview about y (front to back), in degrees, added to its menu_model_rotation. Live.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "vendor_model_turn_z",
+      "name": "Vendor preview turn Z",
+      "type": "float",
+      "default": 0.0,
+      "min": -180.0,
+      "max": 180.0,
+      "step": 15.0,
+      "description": "Developer mode: turns a custom weapon's model in the vendor's preview about z (up), in degrees, added to its menu_model_rotation. Live.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "hud",
+      "name": "Overlay HUD panel",
+      "type": "bool",
+      "default": false,
+      "description": "Developer mode: an extra panel at the bottom left while a custom weapon is in hand (name, ammo, level, XP).",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "log_hits",
+      "name": "Log the game's hits",
+      "type": "bool",
+      "default": false,
+      "description": "Developer mode: logs the first 200 hits the game posts with an attacker (mask, damage, attacker), to match a custom fire to the game's own. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "disc_check",
+      "name": "Disc address check",
+      "type": "bool",
+      "default": false,
+      "description": "Developer mode: logs whether the menu, wheel, vendor, picture and icon addresses hold what they should on this disc (read only).",
+      "section": "Developer",
+      "multiplayer": "own"
     }
   ],
   "reads_games": [

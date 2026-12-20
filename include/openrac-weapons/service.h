@@ -1,4 +1,9 @@
-/* openrac-weapons' service for other mods. Version 1 (layout of openrac-weapons 0.41.0).
+/* The Custom Weapon Framework's service for other mods. Version 1 (layout of 0.41.0).
+ *
+ * The framework's mod id is custom-weapon-framework; before 0.57.0 it was openrac-weapons, and
+ * "openrac-weapons x.y.z" below means the framework's version x.y.z. A mod that should also work
+ * with a framework older than 0.57.0 can look for ORW_SERVICE_NAME_OLD when ORW_SERVICE_NAME is
+ * not found.
  *
  * SPDX-License-Identifier: MIT
  *
@@ -41,7 +46,8 @@
 extern "C" {
 #endif
 
-#define ORW_SERVICE_NAME "openrac-weapons/registry"
+#define ORW_SERVICE_NAME "custom-weapon-framework/registry"  /* since 0.57.0; before: "openrac-weapons/registry" */
+#define ORW_SERVICE_NAME_OLD "openrac-weapons/registry"            /* the framework before 0.57.0 (id openrac-weapons) */
 #define ORW_SERVICE_VERSION 1u
 
 #define ORW_OK 0

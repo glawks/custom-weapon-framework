@@ -1,4 +1,4 @@
-# OpenRAC custom weapon framework: standalone prototype for Ratchet & Clank: Going Commando.
+# Custom Weapon Framework (mod id custom-weapon-framework) for Ratchet & Clank: Going Commando.
 #
 #   python3 tools/fetch_sdk.py          # the SDK sdk.lock pins, into .sdk/
 #   cmake -S . -B build -G Ninja
