@@ -35,3 +35,7 @@ its `Item_Colors` call, and draws the icon and the ammo only when it is set. Row
 0.54.2: while a custom weapon is in hand in play, row 33 +0x00 is 1 from the end of each framework
 tick to the start of the next one, so the game's own tick in between sees it. The wheel's
 name (0.48.0) does the same. The vendor's list build and a level load put it back first.
+
+### Run (20 Dec, 0.54.2): PASS on all three discs
+
+The game's weapon box shows the custom weapon's icon, ammo and XP bar (user).
