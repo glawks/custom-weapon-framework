@@ -1,0 +1,56 @@
+# 27. Custom weapons in the ammo drop pool (plan, 20 Dec)
+
+Asked for by the project owner on 20 Dec. This is a plan only: nothing is built until it's approved.
+
+## How the game drops ammo (rac2-decomp, NTSC-U v1.01)
+
+- `crate_drop_loot` (`src/game/0030F7B0-loot-g8.c`) calls `PickAmmoDropItem` (func_002A68A8,
+  `src/game/002A0430.c`), then `SpawnWeaponAmmoPickup` (func_003202E8) 1 or 2 times (1 in 5
+  rolls gives 2). The only other caller is one Maktar arena script.
+- `PickAmmoDropItem` takes every **owned** item 0..55 whose row has an ammo cap (excluding 0x1F,
+  0x3D, 0x2D, 0x4D). It picks uniformly among those that aren't full, or among all of them if
+  every one is full. Item 33 is owned only while a custom weapon is bound, so today **only the
+  bound custom weapon** can get drops, and it counts as one weapon.
+- The pickup is moby class 0xCDB. Its data (moby +0x68) holds the amount at +0x60 and the item at
+  +0x68. `UpdateWeaponAmmoPickup` (func_0031FC28) collects it when the hero is close and
+  `ammo[item] < row cap`. It adds the ammo with func_0026F740 and shows the row's
+  "+N ammo" message (row +0x38/+0x3A). For 33 that's the bound look's name.
+- None of these functions is an SDK hook point, so the framework can't change the pick itself.
+
+## Proposed approach (no hooks)
+
+1. **Re-pick each new crate pickup.** Each tick the framework finds new class 0xCDB pickups (by
+   moby slot, the first tick it sees them). It picks again with the game's own rules over a
+   wider pool: the stock weapons the game would use, plus every owned, available custom weapon
+   with ammo as a separate entry. A stock result keeps a stock item. A custom result sets the
+   item to 33 and the amount to the weapon's pickup amount, and the framework remembers which
+   weapon the pickup is for. The stock-only odds stay the game's.
+2. **Credit the right weapon.** When a tracked pickup is collected (it changes to state 2) and
+   ammo[33] rose by k that tick, the framework gives those k rounds to the pickup's weapon
+   instead of the one in hand, clamped to its cap.
+3. **Its name in the message.** While a custom pickup is being collected, row 33's message ids
+   point at a text slot holding "<name> ammo" (the vendor's text-slot method).
+4. New optional desc field `pickup_ammo` (rounds per pickup), added at the end of the struct.
+   0 means a default: about a tenth of the cap, at least 1.
+
+## Risks
+
+- **The game's collect check reads ammo[33] and row 33's cap, which belong to the weapon in
+  hand.** A pickup for another custom weapon can't be collected while the custom weapon in hand
+  is full. It stays on the ground, as a stock pickup does when its own weapon is full. To fix
+  this, the framework would have to collect custom pickups itself (hero distance check, moby
+  state). That's more code and needs per-disc hero offsets, so I'd leave it until we see
+  whether the simple way is enough.
+- **Shots and pickups in the same tick:** the ammo delta for the collect tick is read after the
+  shot accounting. This needs a test with a rapid-fire weapon.
+- The message text format (count + name) has to be confirmed with a probe.
+- PAL and v2.00 need the pickup class, the data offsets and the message ids checked, as the A2
+  disc check did for the other features.
+
+## Steps
+
+1. A read-only probe on NTSC-U: log each new 0xCDB pickup (item, amount), each collect (state 1
+   to 2, ammo before/after) and the message ids. Run: break crates with a custom weapon bound.
+2. The re-pick and credit (1, 2), with the setting `ammo_drops` (default on).
+3. The name in the message (3), then `pickup_ammo` (4).
+4. A disc check, then PAL and v2.00.

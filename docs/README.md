@@ -32,6 +32,7 @@ Everything researched or decided for the prototype, as Markdown. New findings ar
 - [24-release-plan.md](24-release-plan.md): release plan: PAL and v2.00 support, Expanded Quick Select compatibility
 - [25-eqs-integration.md](25-eqs-integration.md): custom weapons on EQS wheels: framework slot service (0.53.0), EQS branch, risks, test steps
 - [26-native-hud.md](26-native-hud.md): the game's own weapon box for a custom weapon in hand (0.54.0)
+- [27-ammo-drops-plan.md](27-ammo-drops-plan.md): plan: custom weapons in the crates' ammo drop pool (awaiting approval)
 - [MODDING-GUIDE.md](MODDING-GUIDE.md): how to make a custom weapon for the framework (for other modders)
 | [research/registry-investigation.md](research/registry-investigation.md) | The first investigation: can RaC2 have an independent custom weapon registry |
 | [research/framework-design.md](research/framework-design.md) | The framework architecture design (services, proxies, EQS contract, roadmap) |
