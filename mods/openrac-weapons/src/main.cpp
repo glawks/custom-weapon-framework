@@ -1108,6 +1108,11 @@ void slot_unswap() {
 }
 void slot_colors(std::int32_t item, const std::function<void()>& recolour) {
     if (item != 33 || !r2::ui_on(r2::kUiWheel) || !g_backend || !g_backend->ready()) return;
+    static bool first = true;  // 0.54.1
+    if (first) {
+        first = false;
+        log("Item_Colors(33) seen (hidden bar " + std::to_string(menu_pages::Pages::hidden_bar(*g_mod)) + ")");
+    }
     menu_pages::Pages::Screen screen = menu_pages::Pages::kNone;
     std::uint32_t menu = 0;
     if (menu_pages::Pages::find_grid(*g_mod, &screen, &menu) != 0 && screen == menu_pages::Pages::kWeapons) return;
@@ -1117,9 +1122,18 @@ void slot_colors(std::int32_t item, const std::function<void()>& recolour) {
     // xp[item] >> 5). The game's weapon box then shows the custom weapon's XP like a stock one's.
     orw::Handle h = orw::kNoWeapon;
     if (bar < 0) {
-        if (!g_native_hud) return;
+        // 0.54.1: why the HUD's call was skipped, logged when the reason changes.
+        static std::string last_why;
+        const auto why = [](const std::string& w) {
+            if (w == last_why) return;
+            last_why = w;
+            log("HUD: Item_Colors(33) with no slot bar hidden: " + w);
+        };
+        if (!g_native_hud) return why("native_hud is off");
         h = g_backend->bound();
-        if (h == orw::kNoWeapon || !g_backend->in_hand(h)) return;
+        if (h == orw::kNoWeapon) return why("nothing bound");
+        if (!g_backend->in_hand(h)) return why(g_registry.def(h)->id + " bound but not in hand (bar " + std::to_string(bar) + ")");
+        why(g_registry.def(h)->id + " in hand: XP bar set (bar " + std::to_string(bar) + ")");
     } else {
         h = g_backend->quick_weapon(bar);
     }
