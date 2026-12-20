@@ -71,3 +71,8 @@ Asked for by the project owner on 20 Dec. This is a plan only: nothing is built 
   baseline, so they never count. Unit test `test_game_ammo_pickup_credits_the_bound_weapon`.
   Effect: a 33 pickup now fills the weapon in hand. Steps 2-4 (drops for weapons not in hand,
   name in the message, `pickup_ammo`) are still to come.
+- 0.55.1 run (20 Dec): the count still went up and back down, with no credit logged. Cause: the
+  game calls Save_Serialize many times a second during play, and the framework's
+  after_game_save sync wrote the weapon's count back between the pickup and on_tick. 0.55.2
+  credits the rise first in before_game_save, before a shot (Weapon_TakeAmmo, custom_shot) and
+  at the start of the backend tick. Test extended for the save and shot cases.

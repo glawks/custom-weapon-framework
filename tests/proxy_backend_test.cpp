@@ -359,9 +359,20 @@ void test_game_ammo_pickup_credits_the_bound_weapon() {
     CHECK(f.reg.state(f.a)->ammo == 105);
     CHECK(f.game.ammo(kProxy) == 105);
     CHECK(f.backend.credit_game_ammo(f.reg) == 0);  // nothing new
+    // 0.55.2: the game serializes its save data between the pickup and the mod's tick.
+    f.game.set_ammo(kProxy, 106);
+    f.backend.before_game_save(f.reg);
+    f.backend.after_game_save(f.reg);
+    CHECK(f.reg.state(f.a)->ammo == 106);
+    CHECK(f.game.ammo(kProxy) == 106);
+    // And a shot in the same tick.
+    f.tick(20);
+    f.game.set_ammo(kProxy, 107);
+    f.shoot();
+    CHECK(f.reg.state(f.a)->ammo == 106);
     // Clamped to the weapon's cap.
     f.game.set_ammo(kProxy, 200);
-    CHECK(f.backend.credit_game_ammo(f.reg) == 15);
+    CHECK(f.backend.credit_game_ammo(f.reg) == 14);
     f.tick();
     CHECK(f.reg.state(f.a)->ammo == 120);
     CHECK(f.game.ammo(kProxy) == 120);

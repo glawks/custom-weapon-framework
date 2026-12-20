@@ -208,6 +208,7 @@ Handle ProxyBackend::in_hand() const {
 
 void ProxyBackend::tick(Registry& registry) {
     if (!m_enabled) return;
+    credit_game_ammo(registry);  // 0.55.2 (also called by the mod before tick)
     const int level = m_engine.level();
     if (level < 0 || !m_engine.row_ready(kProxyId)) return;
 
@@ -465,6 +466,7 @@ void ProxyBackend::reset() {
 
 void ProxyBackend::before_take_ammo(Registry& registry, int item) {
     if (!m_enabled || m_bound == kNoWeapon || resolve(item) != kProxyId) return;
+    credit_game_ammo(registry);  // 0.55.2: a pickup this tick, before the shot's sync
     const Result r = registry.fire(m_bound);
     if (r != Result::Ok) {
         logf("shot of %s while it could not fire: %s", registry.def(m_bound)->id.c_str(), to_string(r));
@@ -626,6 +628,7 @@ bool ProxyBackend::in_hand(Handle h) const {
 
 Result ProxyBackend::custom_shot(Registry& registry, Handle h) {
     if (!in_hand(h)) return Result::NotAvailable;
+    credit_game_ammo(registry);  // 0.55.2
     const Result r = registry.fire(h);
     if (r == Result::Ok) sync_ammo(registry);
     return r;
@@ -641,8 +644,11 @@ bool ProxyBackend::model_frame(Handle h, float out[16]) const {
     return m_engine.prop_frame(m_prop, out);
 }
 
-void ProxyBackend::before_game_save(Registry&) {
+void ProxyBackend::before_game_save(Registry& registry) {
     if (!m_enabled || m_in_save) return;
+    // 0.55.2: the game serializes its save data during play too (many times a second); its
+    // after_game_save sync would otherwise write a pickup's rounds away before on_tick sees them.
+    credit_game_ammo(registry);
     m_in_save = true;
     m_saved_owned = m_engine.owned(kProxyId);
     m_saved_ammo = m_engine.ammo(kProxyId);
