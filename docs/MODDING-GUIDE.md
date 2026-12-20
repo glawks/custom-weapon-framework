@@ -11,6 +11,7 @@ SDK 1.42). Working example: [glawks/blaster-example](https://github.com/glawks/b
 - Keeps its ammo, XP and level in its own save data.
 - Gives kill XP to your weapon, not to the stock weapon whose look it borrows.
 - Puts it in hand from its tab in OpenRAC's menu, and blocks the stock fire.
+- Lets crates drop its ammo, alongside the stock weapons' (section 10).
 
 ## What your mod does
 
@@ -54,7 +55,8 @@ static void find_framework(void *user) {
         .level_count = 3, .level_xp = {3000, 9000},
         .level_max_ammo = {200, 250, 300},
         .price = 2500, .ammo_price = 5,
-        .vendor_planet = 0};     /* sold from the start */
+        .vendor_planet = 0,      /* sold from the start */
+        .pickup_ammo = 10};      /* rounds per crate pickup (0: an eighth of the cap) */
     orw->register_weapon(&d, on_trigger, NULL, &weapon);
 }
 /* in openrac_mod_load: */
