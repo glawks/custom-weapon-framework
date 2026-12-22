@@ -275,6 +275,8 @@ void apply_hide_mode() { g_engine->set_hide_mode(0); }
 // 0.39.0 (docs/22): each weapon's own Weapons-screen picture, made at registration.
 // 0.61.0: by weapon and level (1 up), level 0 being the weapon's own for the levels without one.
 std::map<std::pair<orw::Handle, std::uint32_t>, weapon_picture::Picture> g_pictures;
+// The levels' own, not made yet: each takes a third of a second, so only once it is to be shown.
+std::map<std::pair<orw::Handle, std::uint32_t>, std::string> g_level_pictures;  // the path
 
 // 0.41.0: a PNG as RGBA; a relative path is under <plugins folder>/<owner>/. Empty on failure
 // (logged, with `what` naming it).
@@ -862,7 +864,7 @@ int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void*
         load_picture(h, d->owner, d->menu_picture);
     for (uint32_t i = 0; i < d->level_count; ++i) {
         const char* const picture = d->level_menu_picture[i];
-        if (picture && *picture) load_picture(h, d->owner, picture, i + 1);
+        if (picture && *picture) g_level_pictures[{h, i + 1}] = picture;
     }
     if (d->icon_picture && *d->icon_picture) load_icon(h, d->owner, d->icon_picture);
     if (g_weapon_c == orw::kNoWeapon) g_weapon_c = h;
@@ -1765,7 +1767,13 @@ void load(openrac::Mod& mod) {
         g_pages->set_item_ammo = [](int id, std::int32_t a) { if (g_backend) g_backend->set_item_ammo(id, a); };
         g_pages->picture_of = [](orw::Handle h) -> const weapon_picture::Picture* {
             const orw::WeaponState* st = g_registry.state(h);
-            auto it = g_pictures.find({h, st ? st->level : 0});
+            const std::pair<orw::Handle, std::uint32_t> key{h, st ? st->level : 0};
+            if (const auto waiting = g_level_pictures.find(key); waiting != g_level_pictures.end()) {
+                const std::string path = waiting->second;
+                g_level_pictures.erase(waiting);  // one that can't be read isn't tried again
+                load_picture(h, g_registry.owner_mod(h), path, key.second);
+            }
+            auto it = g_pictures.find(key);
             if (it == g_pictures.end()) it = g_pictures.find({h, 0});
             return it == g_pictures.end() ? nullptr : &it->second;
         };

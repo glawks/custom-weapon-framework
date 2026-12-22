@@ -155,7 +155,8 @@ typedef struct orw_weapon_desc {
     const char* level_name[ORW_MAX_LEVELS];
 
     /* Since 0.61.0: the Weapons screen's picture at each level (optional), found and fitted as
-     * `menu_picture` is. Null, or one that can't be read: `menu_picture`. */
+     * `menu_picture` is. Null, or one that can't be read: `menu_picture`. Each is read the first time it is
+     * shown, so its file must still be there. */
     const char* level_menu_picture[ORW_MAX_LEVELS];
 } orw_weapon_desc;
 
