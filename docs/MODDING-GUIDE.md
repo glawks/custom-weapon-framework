@@ -119,6 +119,10 @@ Crates never give XP.
   `"rac1"`, `"level_00/mobys/moby_168.glb"`), plus scale, offset and rotation.
   Animate it with `model_animate`, and get its matrix with `model_frame` (for
   the muzzle).
+  Since 0.59.0, leave `model_game` out to use a .glb of your own mod's folder
+  (`model_source = "assets/my-gun.glb"`), and give `level_model_source` (and `level_model_scale`)
+  for a gun that changes with its level. A 0.58.0 framework shows the look's gun instead, so
+  require 0.59.0 if that matters.
 - **Do it yourself:** leave the model fields empty, then `prop_create` and
   `prop_attach` to hero joint 56. Hide the stock held moby with **both**
   `moby_hide` and `moby_visuals(class -1)`: one alone isn't enough.
@@ -167,7 +171,7 @@ Since 0.56.0 crates can drop ammo for every owned custom weapon that uses ammo, 
 
 ## Service stability
 
-Version 1 was laid out afresh in openrac-weapons 0.37.0, before any mod was published; a mod built against an older `service.h` must be rebuilt (its weapons are refused with "a short or empty description"). 0.41.0 replaced `set_icon` with `set_icon_pixels` in place (experimental work; rebuild against the new `service.h`). Otherwise, from 0.37.0 on, calls and fields already in `service.h` keep their meaning, type and place. New ones are only added at the end of a table or struct, marked with the version that added them, and never in the old struct's tail padding; check `size` before using them. A change that can't be made that way becomes version 2, offered beside version 1. The framework itself is still 0.x and changes inside freely.
+Version 1 was laid out afresh in openrac-weapons 0.37.0, before any mod was published; a mod built against a `service.h` from before that must be rebuilt (its weapons are refused with "a short or empty description"). Since 0.59.0 the framework takes every description from 0.37.0 on, however much shorter than its own; 0.58.0 and before refuse one shorter than theirs. 0.41.0 replaced `set_icon` with `set_icon_pixels` in place (experimental work; rebuild against the new `service.h`). Otherwise, from 0.37.0 on, calls and fields already in `service.h` keep their meaning, type and place. New ones are only added at the end of a table or struct, marked with the version that added them, and never in the old struct's tail padding; check `size` before using them. A change that can't be made that way becomes version 2, offered beside version 1. The framework itself is still 0.x and changes inside freely.
 
 ## Limits today
 

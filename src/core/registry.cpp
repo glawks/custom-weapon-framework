@@ -148,15 +148,20 @@ Result Registry::validate(std::string_view caller_mod, const WeaponDef& d) {
     if (!std::isfinite(d.xp_scale) || d.xp_scale < 0.0f || d.xp_scale > kMaxXpScale) return Result::InvalidField;
     if (d.ammo_price < 0 || (d.ammo_price > 0 && d.max_ammo == 0)) return Result::InvalidField;
     // Model.
-    if (d.model.size() > kMaxIcon || !printable(d.model)) return Result::InvalidField;
-    if (!d.model.empty()) {
-        const std::string_view m = d.model;
-        if (m.size() < 5 || m.substr(m.size() - 4) != ".glb" || m.front() == '/' || m.find("..") != std::string_view::npos ||
-            m.find('\\') != std::string_view::npos) {
-            return Result::InvalidField;
-        }
+    const auto good_model = [](std::string_view m) {
+        return m.empty() || (m.size() <= kMaxIcon && printable(m) && m.size() >= 5 && m.substr(m.size() - 4) == ".glb" &&
+                             m.front() != '/' && m.find("..") == std::string_view::npos &&
+                             m.find('\\') == std::string_view::npos);
+    };
+    const auto good_scale = [](float s) { return std::isfinite(s) && s > 0.0f && s <= 100.0f; };
+    if (!good_model(d.model) || !good_scale(d.model_scale)) return Result::InvalidField;
+    if (d.level_model.size() > levels || d.level_model_scale.size() > levels) return Result::InvalidField;
+    for (const std::string& m : d.level_model) {
+        if (!good_model(m)) return Result::InvalidField;
     }
-    if (!std::isfinite(d.model_scale) || d.model_scale <= 0.0f || d.model_scale > 100.0f) return Result::InvalidField;
+    for (std::size_t i = 0; i < d.level_model_scale.size(); ++i) {
+        if (!good_scale(d.level_model_scale[i]) || !good_scale(d.model_scale_at(i + 1))) return Result::InvalidField;
+    }
     for (int i = 0; i < 3; ++i) {
         if (!std::isfinite(d.model_offset[i]) || std::fabs(d.model_offset[i]) > 10.0f) return Result::InvalidField;
         if (!std::isfinite(d.model_rotation[i]) || std::fabs(d.model_rotation[i]) > 360.0f) return Result::InvalidField;

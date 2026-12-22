@@ -95,6 +95,18 @@ struct WeaponDef {
     float model_scale = 1.0f;
     float model_offset[3] = {0.0f, 0.0f, 0.0f};
     float model_rotation[3] = {0.0f, 0.0f, 0.0f};
+    // 0.59.0: a model for each level ("" or missing: `model`) and its scale, times model_scale
+    // (missing: 1).
+    std::vector<std::string> level_model;
+    std::vector<float> level_model_scale;
+
+    // The model at a level (1 up) and its scale.
+    const std::string& model_at(std::size_t level) const {
+        return level >= 1 && level <= level_model.size() && !level_model[level - 1].empty() ? level_model[level - 1] : model;
+    }
+    float model_scale_at(std::size_t level) const {
+        return level >= 1 && level <= level_model_scale.size() ? model_scale * level_model_scale[level - 1] : model_scale;
+    }
 
     // ---- 0.28.0: a model for menus only (the vendor's preview); "" uses `model` ----
     std::string menu_model;

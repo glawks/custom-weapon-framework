@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <map>
 #include <vector>
 
 namespace {
@@ -115,6 +116,7 @@ public:
     int prop_create(const std::string& path) override {
         ++prop_creates;
         if (m_refuse_prop || path.empty()) return -1;
+        m_models[m_next_prop] = path;
         return m_next_prop++;
     }
     bool prop_attach_hand(int prop, const float offset[16]) override {
@@ -122,6 +124,7 @@ public:
         if (m_refuse_attach) return false;
         m_attached = prop;
         m_last_scale = offset[0];
+        m_last_model = m_models[prop];
         return true;
     }
     void prop_hide(int prop, bool hidden) override { if (prop == m_attached) m_prop_visible = !hidden; }
@@ -135,6 +138,8 @@ public:
     bool m_refuse_prop = false;
     bool m_refuse_attach = false;
     float m_last_scale = 0.0f;
+    std::map<int, std::string> m_models;
+    std::string m_last_model;
     int prop_creates = 0;
     int prop_attaches = 0;
 
@@ -1116,6 +1121,57 @@ void test_model_in_the_hand() {
     CHECK(backend.showing_model() && game.m_held_hidden);
 }
 
+void test_model_for_each_level() {
+    FakeGame game;
+    Registry reg;
+    WeaponDef d = def_a();
+    d.id = "orw-test/c";
+    d.level_xp = {100, 200};
+    d.level_max_ammo.clear();
+    d.model = "one.glb";
+    d.model_scale = 0.5f;
+    d.level_model = {"", "two.glb", ""};
+    d.level_model_scale = {1.0f, 2.0f, 1.0f};
+    Handle c, a;
+    CHECK(reg.register_weapon("orw-test", d, &c) == Result::Ok);
+    WeaponDef other = def_a();
+    other.model = "other.glb";
+    CHECK(reg.register_weapon("orw-test", other, &a) == Result::Ok);
+    reg.close();
+    reg.grant(c);
+    reg.grant(a);
+    ProxyBackend backend(game, true, "test");
+    auto tick = [&](int n) {
+        for (int i = 0; i < n; ++i) {
+            game.step();
+            reg.tick(1.0f / 60.0f);
+            backend.tick(reg);
+        }
+    };
+    tick(1);
+    backend.request_hand(reg, c);
+    tick(3);
+    CHECK(backend.showing_model() && game.m_last_model == "one.glb" && game.m_last_scale == 0.5f);
+    // A level-up changes the model in the hand at once.
+    reg.add_xp(c, 100);
+    tick(2);
+    CHECK(reg.state(c)->level == 2);
+    CHECK(backend.showing_model() && game.m_last_model == "two.glb" && game.m_last_scale == 1.0f);
+    CHECK(game.m_held_hidden && game.prop_creates == 2);
+    // The last level has none of its own: the weapon's, made already.
+    reg.add_xp(c, 100);
+    tick(2);
+    CHECK(reg.state(c)->level == 3 && backend.showing_model() && game.m_last_scale == 0.5f);
+    CHECK(game.prop_creates == 2);
+    // Changing between weapons makes no more props than there are models.
+    for (int i = 0; i < 6; ++i) {
+        backend.request_hand(reg, i % 2 == 0 ? a : c);
+        tick(6);
+        CHECK(backend.showing_model());
+    }
+    CHECK(game.prop_creates == 3);
+}
+
 }  // namespace
 
 int main() {
@@ -1147,6 +1203,7 @@ int main() {
     test_xp_scale();
     test_level_up_changes_look_and_cap();
     test_model_in_the_hand();
+    test_model_for_each_level();
     test_refusals_and_timeout();
     test_reset();
     std::printf("%d checks, %d failed\n", g_checks, g_failures);

@@ -399,7 +399,7 @@ void ProxyBackend::tick(Registry& registry) {
 
 // ---- the weapon's own model ----
 
-void ProxyBackend::model_matrix(const WeaponDef& def, float out[16]) {
+void ProxyBackend::model_matrix(const WeaponDef& def, float out[16], std::size_t level) {
     constexpr float kRad = 3.14159265358979f / 180.0f;
     const float cx = std::cos(def.model_rotation[0] * kRad), sx = std::sin(def.model_rotation[0] * kRad);
     const float cy = std::cos(def.model_rotation[1] * kRad), sy = std::sin(def.model_rotation[1] * kRad);
@@ -410,7 +410,7 @@ void ProxyBackend::model_matrix(const WeaponDef& def, float out[16]) {
         {sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx},
         {-sy, cy * sx, cy * cx},
     };
-    const float k = def.model_scale;
+    const float k = def.model_scale_at(level);
     for (int col = 0; col < 3; ++col) {
         for (int row = 0; row < 3; ++row) out[col * 4 + row] = r[row][col] * k;
         out[col * 4 + 3] = 0.0f;
@@ -439,6 +439,7 @@ void ProxyBackend::update_model(const Registry& registry, int hand) {
         // A new load: the props and the held moby went with the last one.
         m_prop_loads = loads;
         m_prop = -1;
+        m_props.clear();
         m_prop_failed = false;
         m_prop_shown = false;
         m_prop_on = 0;
@@ -446,33 +447,38 @@ void ProxyBackend::update_model(const Registry& registry, int hand) {
         m_attach_refused = false;
     }
     const WeaponDef* def = m_bound != kNoWeapon ? registry.def(m_bound) : nullptr;
-    const bool want = def != nullptr && !def->model.empty() && hand == kProxyId && m_phase == Phase::Idle &&
+    const std::size_t level = def != nullptr ? registry.state(m_bound)->level : 1;
+    const std::string model = def != nullptr ? def->model_at(level) : std::string();
+    const bool want = !model.empty() && hand == kProxyId && m_phase == Phase::Idle &&
                       registry.active() == m_bound && m_engine.held_moby() != 0 &&
                       static_cast<std::uint32_t>(m_engine.held_class()) == m_engine.row_u32(kProxyId, record::kClass);
     if (!want) {
         drop_model();
         return;
     }
-    if (m_prop >= 0 && m_prop_model != def->model) {
+    if (m_prop_model != model) {
+        // Another weapon's or level's: its prop is kept, hidden, for when it is wanted again.
         drop_model();
         m_prop = -1;
         m_prop_failed = false;
     }
     if (m_prop < 0) {
         if (m_prop_failed) return;
-        m_prop_model = def->model;
-        m_prop = m_engine.prop_create(def->model);
+        m_prop_model = model;
+        const auto made = m_props.find(model);
+        m_prop = made != m_props.end() ? made->second : m_engine.prop_create(model);
         if (m_prop < 0) {
             m_prop_failed = true;
-            logf("model %s refused (%d): %s keeps its stock look this level", def->model.c_str(), m_prop,
+            logf("model %s refused (%d): %s keeps its stock look this level", model.c_str(), m_prop,
                  def->id.c_str());
             return;
         }
-        logf("model %s made (prop %d)", def->model.c_str(), m_prop);
+        if (made == m_props.end()) logf("model %s made (prop %d)", model.c_str(), m_prop);
+        m_props[model] = m_prop;
     }
     const std::uint32_t held = m_engine.held_moby();
     float offset[16];
-    model_matrix(*def, offset);
+    model_matrix(*def, offset, level);
     if (m_prop_shown && held == m_prop_on && m_prop_for == m_bound &&
         std::equal(offset, offset + 16, m_prop_offset)) {
         return;
@@ -496,7 +502,7 @@ void ProxyBackend::update_model(const Registry& registry, int hand) {
     m_prop_on = held;
     m_prop_for = m_bound;
     std::copy(offset, offset + 16, m_prop_offset);
-    logf("model %s in the hand of %s (held class %d)", def->model.c_str(), def->id.c_str(), m_engine.held_class());
+    logf("model %s in the hand of %s (held class %d)", model.c_str(), def->id.c_str(), m_engine.held_class());
 }
 
 void ProxyBackend::reset() {

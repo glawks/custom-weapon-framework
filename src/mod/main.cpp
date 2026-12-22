@@ -32,6 +32,8 @@
 #include "icon_store.hpp"
 #include "vendor_native.hpp"
 #include "ammo_drops.hpp"  // 0.56.0
+#include "model_files.hpp"   // 0.59.0
+#include "weapon_desc.hpp"   // 0.59.0
 #include "disc_check.hpp"     // 0.46.0: read-only, docs/24 A2
 #include "weapon_picture.hpp"
 #define STB_IMAGE_IMPLEMENTATION
@@ -53,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.58.0";
+constexpr const char* kModVersion = "0.59.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -154,41 +156,11 @@ bool disc_verified(const char* version) {
 // It is RaC1 game data, so it is never shipped: OpenRAC's prepared RaC1 data has it as a .glb
 // (port/<version>/level_00/mobys/moby_168.glb, its textures beside it under textures/). The mod
 // copies it, with the pictures its .glb names, into its own folder, where prop_create reads.
+// 0.59.0: or a .glb of the weapon mod's own.
 namespace fs = std::filesystem;
+using model_files::read_file;
+using model_files::write_file;
 std::string g_model_status = "not tried";
-
-std::vector<char> read_file(const fs::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    return std::vector<char>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
-bool write_file(const fs::path& p, const std::vector<char>& data) {
-    std::error_code ec;
-    fs::create_directories(p.parent_path(), ec);
-    std::ofstream out(p, std::ios::binary | std::ios::trunc);
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    return static_cast<bool>(out);
-}
-
-// The "uri" values in a .glb's JSON chunk (its external pictures).
-std::vector<std::string> glb_uris(const std::vector<char>& glb) {
-    std::vector<std::string> uris;
-    if (glb.size() < 20 || std::memcmp(glb.data(), "glTF", 4) != 0) return uris;
-    std::uint32_t len = 0;
-    std::memcpy(&len, glb.data() + 12, 4);
-    if (len > glb.size() - 20 || std::memcmp(glb.data() + 16, "JSON", 4) != 0) return uris;
-    const std::string json(glb.data() + 20, len);
-    std::size_t at = 0;
-    while ((at = json.find("\"uri\"", at)) != std::string::npos) {
-        const std::size_t open = json.find('"', json.find(':', at) + 1);
-        const std::size_t close = open == std::string::npos ? open : json.find('"', open + 1);
-        if (close == std::string::npos) break;
-        const std::string uri = json.substr(open + 1, close - open - 1);
-        if (uri.rfind("data:", 0) != 0) uris.push_back(uri);
-        at = close + 1;
-    }
-    return uris;
-}
 
 // 0.28.2: the centre of a .glb's vertices, from the min/max of its 3-number accessors (positions;
 // normals stay within -1..1 and barely widen it). Node transforms are not applied. Used to spin the
@@ -232,21 +204,17 @@ bool glb_centre(const std::vector<char>& glb, float out[4]) {
 float g_model_centre[4] = {0, 0, 0, 0};
 bool g_model_centre_ok = false;
 
-// Copies a model from an installed game's prepared data (port/<version>/<source>, the first
-// version that has it) into this mod's folder, with the pictures its .glb names, where prop_create
-// reads it: models/<game>/<source>. Returns that path, or "" (g_model_status says why).
-std::string prepare_model(openrac::Mod& mod, const std::string& game, const std::string& source_rel) {
+// Copies a model, with the pictures its .glb names, into this mod's folder, where prop_create reads
+// it, from an installed game's prepared data (port/<version>/<source>, the first version that has
+// it) to models/<game>/<source>; or, since 0.59.0 and with no `game`, from the folder of the mod
+// that registers the weapon (<plugins folder>/<owner>/<source>) to models/<owner>/<source>.
+// Returns that path, or "" (g_model_status says why).
+std::string prepare_model(openrac::Mod& mod, const std::string& owner, const std::string& game,
+                          const std::string& source_rel) {
+    const std::string& from = game.empty() ? owner : game;
     const fs::path rel = fs::u8path(source_rel).lexically_normal();
-    if (game.empty() || rel.empty() || rel.is_absolute() || rel.extension() != ".glb" ||
-        rel.u8string().rfind("..", 0) == 0) {
-        g_model_status = "not a .glb under port/<version>/: " + source_rel;
-        return "";
-    }
-    std::string data;
-    const int got = mod.game_data_dir(game.c_str(), data);
-    if (got <= 0) {
-        g_model_status = got == 0 ? game + " is not installed or prepared"
-                                  : "this OpenRAC cannot read " + game + "'s data (is it in reads_games?)";
+    if (!model_files::one_folder(from) || !model_files::inside(rel)) {
+        g_model_status = std::string("not a .glb under ") + (game.empty() ? "the mod's folder: " : "port/<version>/: ") + source_rel;
         return "";
     }
     const std::string plugins = mod.plugins_folder();
@@ -257,43 +225,43 @@ std::string prepare_model(openrac::Mod& mod, const std::string& game, const std:
     }
     std::error_code ec;
     fs::path source;
-    for (const auto& dir : fs::directory_iterator(fs::u8path(data) / "port", ec)) {
-        const fs::path glb = dir.path() / rel;
-        if (fs::exists(glb, ec)) {
-            source = glb;
-            break;
-        }
-    }
-    if (source.empty()) {
-        g_model_status = "no port/<version>/" + rel.generic_u8string() + " in " + data;
-        return "";
-    }
-    const fs::path tree = own / "models" / fs::u8path(game);
-    const fs::path target = tree / rel;
-    const std::vector<char> glb = read_file(source);
-    if (glb.empty() || !write_file(target, glb)) {
-        g_model_status = "cannot copy " + source.u8string() + " to " + target.u8string();
-        return "";
-    }
-    int pictures = 0;
-    const std::string inside = tree.lexically_normal().u8string();
-    for (const std::string& uri : glb_uris(glb)) {
-        const fs::path pic = fs::u8path(uri).lexically_normal();
-        const fs::path from = (source.parent_path() / pic).lexically_normal();
-        const fs::path to = (target.parent_path() / pic).lexically_normal();
-        // Only pictures that stay inside the copied tree.
-        if (pic.is_absolute() || to.u8string().rfind(inside, 0) != 0) continue;
-        const std::vector<char> bytes = read_file(from);
-        if (bytes.empty() || !write_file(to, bytes)) {
-            g_model_status = "cannot copy the picture " + uri;
+    if (game.empty()) {
+        source = fs::u8path(plugins) / fs::u8path(owner) / rel;
+        if (!fs::exists(source, ec)) {
+            g_model_status = "no " + source.u8string();
             return "";
         }
-        ++pictures;
+    } else {
+        std::string data;
+        const int got = mod.game_data_dir(game.c_str(), data);
+        if (got <= 0) {
+            g_model_status = got == 0 ? game + " is not installed or prepared"
+                                      : "this OpenRAC cannot read " + game + "'s data (is it in reads_games?)";
+            return "";
+        }
+        for (const auto& dir : fs::directory_iterator(fs::u8path(data) / "port", ec)) {
+            const fs::path glb = dir.path() / rel;
+            if (fs::exists(glb, ec)) {
+                source = glb;
+                break;
+            }
+        }
+        if (source.empty()) {
+            g_model_status = "no port/<version>/" + rel.generic_u8string() + " in " + data;
+            return "";
+        }
     }
+    int pictures = 0;
+    const std::string wrong = model_files::copy(source, rel, own / "models" / fs::u8path(from), &pictures);
+    if (!wrong.empty()) {
+        g_model_status = wrong;
+        return "";
+    }
+    const std::vector<char> glb = read_file(source);
     g_model_centre_ok = glb_centre(glb, g_model_centre);
     g_model_status = "from " + source.u8string() + " (" + std::to_string(glb.size()) + " bytes, " +
                      std::to_string(pictures) + " pictures)";
-    return "models/" + game + "/" + rel.generic_u8string();
+    return "models/" + from + "/" + rel.generic_u8string();
 }
 
 // Setting "hide_mode": how the held Lancer is hidden under a custom weapon's own model.
@@ -793,9 +761,11 @@ int32_t to_orw(orw::Result r) {
     }
 }
 
-int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* user, uint32_t* out) {
-    if (d == nullptr || d->size < sizeof(orw_weapon_desc) || d->owner == nullptr || d->id == nullptr ||
-        d->name == nullptr) {
+int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void* user, uint32_t* out) {
+    // 0.59.0: a whole one, whatever the service.h the mod was built against.
+    orw_weapon_desc whole;
+    const orw_weapon_desc* d = &whole;
+    if (!weapon_desc::read(given, &whole) || d->owner == nullptr || d->id == nullptr || d->name == nullptr) {
         log("service register: a short or empty description");
         return ORW_E_INVALID;
     }
@@ -826,11 +796,10 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
     def.ammo_price = d->ammo_price;
     if (d->price > 0) def.price = d->price;
     def.vendor_planet = d->vendor_planet > 0 ? d->vendor_planet : 0;
-    // 0.56.0: read only when `size` reaches it.
-    if (d->size >= offsetof(orw_weapon_desc, pickup_ammo) + sizeof d->pickup_ammo && d->pickup_ammo > 0)
-        def.pickup_ammo = d->pickup_ammo;
-    if (d->model_game && d->model_source && *d->model_game && *d->model_source) {
-        def.model = prepare_model(*g_mod, d->model_game, d->model_source);
+    if (d->pickup_ammo > 0) def.pickup_ammo = d->pickup_ammo;
+    const std::string model_game = d->model_game ? d->model_game : "";
+    if (d->model_source && *d->model_source) {
+        def.model = prepare_model(*g_mod, d->owner, model_game, d->model_source);
         if (!def.model.empty() && g_model_centre_ok) {
             for (int i = 0; i < 3; ++i) def.menu_model_centre[i] = g_model_centre[i];
             def.menu_model_size = g_model_centre[3];
@@ -842,10 +811,20 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
         def.model_offset[i] = d->model_offset[i];
         def.model_rotation[i] = d->model_rotation[i];
     }
+    // 0.59.0: a model for each level; one that is missing leaves that level with the weapon's.
+    for (uint32_t i = 0; i < d->level_count; ++i) {
+        const char* const source = d->level_model_source[i];
+        def.level_model.push_back(source && *source ? prepare_model(*g_mod, d->owner, model_game, source) : "");
+        def.level_model_scale.push_back(!def.level_model.back().empty() && d->level_model_scale[i] > 0.0f ? d->level_model_scale[i] : 1.0f);
+        if (source && *source) {
+            log(std::string("model of ") + d->id + " at level " + std::to_string(i + 1) + ": " +
+                (def.level_model.back().empty() ? "none: " : def.level_model.back() + " ") + g_model_status);
+        }
+    }
     // A model for menus only.
     {
-        if (d->menu_model_game && d->menu_model_source && *d->menu_model_game && *d->menu_model_source) {
-            def.menu_model = prepare_model(*g_mod, d->menu_model_game, d->menu_model_source);
+        if (d->menu_model_source && *d->menu_model_source) {
+            def.menu_model = prepare_model(*g_mod, d->owner, d->menu_model_game ? d->menu_model_game : "", d->menu_model_source);
             if (!def.menu_model.empty() && g_model_centre_ok) {
                 for (int i = 0; i < 3; ++i) def.menu_model_centre[i] = g_model_centre[i];
                 def.menu_model_size = g_model_centre[3];
@@ -875,7 +854,7 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
     if (r != orw::Result::Ok) return to_orw(r);
     if (g_clients.size() < h) g_clients.resize(h);
     g_clients[h - 1] = Client{trigger, user};
-    if (d->size >= offsetof(orw_weapon_desc, menu_picture) + sizeof d->menu_picture && d->menu_picture && *d->menu_picture)
+    if (d->menu_picture && *d->menu_picture)
         load_picture(h, d->owner, d->menu_picture);
     if (d->icon_picture && *d->icon_picture) load_icon(h, d->owner, d->icon_picture);
     if (g_weapon_c == orw::kNoWeapon) g_weapon_c = h;
@@ -2099,4 +2078,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.58.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.59.0", load)

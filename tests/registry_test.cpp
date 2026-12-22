@@ -427,6 +427,23 @@ void test_model_validation() {
         CHECK_EQ_R(Registry::validate("orw-test", d), Result::InvalidField);
     }
     d.model = "m.glb";
+    // A model for each level, no more than the levels there are.
+    d.level_model = {"", "m2.glb"};
+    d.level_model_scale = {1.0f, 2.0f};
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == (d.level_xp.empty() ? Result::InvalidField : Result::Ok));
+    d.level_xp = {10};
+    d.level_max_ammo.clear();
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::Ok);
+    CHECK(d.model_at(1) == "m.glb" && d.model_at(2) == "m2.glb" && d.model_at(3) == "m.glb");
+    CHECK(d.model_scale_at(2) == 2.0f * d.model_scale_at(1));
+    d.level_model[1] = "../m2.glb";
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    d.level_model[1] = "m2.glb";
+    d.level_model_scale[1] = 0.0f;
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    d.level_model.clear();
+    d.level_model_scale.clear();
+    d.level_xp.clear();
     d.model_scale = 0.0f;
     CHECK_EQ_R(Registry::validate("orw-test", d), Result::InvalidField);
     d.model_scale = 1.0f;

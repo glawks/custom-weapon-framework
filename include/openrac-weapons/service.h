@@ -68,7 +68,9 @@ extern "C" {
 
 /* A weapon to register. Strings are copied. Zero any field you do not use. */
 typedef struct orw_weapon_desc {
-    uint32_t size;            /* sizeof(orw_weapon_desc) */
+    uint32_t size;            /* sizeof(orw_weapon_desc). Since 0.59.0 the framework also takes the
+                                 shorter ones of mods built against an older copy of this file:
+                                 the fields they lack count as 0 */
 
     /* Who it is. */
     const char* owner;        /* the registering mod's id */
@@ -102,7 +104,11 @@ typedef struct orw_weapon_desc {
     /* Its own model in hand (optional): a .glb in the prepared data of an installed game,
      * `model_game` ("rac1") and the path under port/<version>/ ("level_00/mobys/moby_168.glb").
      * openrac-weapons copies it (and the pictures it names) into its own folder at registration.
-     * Without it, the look's model is held. */
+     * Without it, the look's model is held.
+     * Since 0.59.0: with `model_source` and no `model_game`, the .glb is one of the registering
+     * mod's own, a path under <plugins folder>/<owner>/ ("assets/my-gun.glb"). It is copied the
+     * same way, and may be a file the mod made there before it registers. Older frameworks hold
+     * the look's model instead. */
     const char* model_game;
     const char* model_source;
     float model_scale;        /* 0 means 1 */
@@ -135,6 +141,14 @@ typedef struct orw_weapon_desc {
      * 0 means an eighth of its ammo cap (at least 1). Custom weapons that use ammo share the
      * crates' drops with the stock weapons (each about the same odds). */
     int32_t pickup_ammo;
+    int32_t reserved0;        /* 0 (the room older copies of this file leave here) */
+
+    /* Since 0.59.0: a model in hand for each level (optional), found as `model_source` is, in the
+     * same place (`model_game`, or the mod's own folder). Null: that level holds `model_source`'s.
+     * The scale is times `model_scale`, 0 meaning 1; offset and rotation are the same at every
+     * level. A level-up changes the model at once. */
+    const char* level_model_source[ORW_MAX_LEVELS];
+    float level_model_scale[ORW_MAX_LEVELS];
 } orw_weapon_desc;
 
 /* What the trigger callback is told each tick the weapon is in hand. */

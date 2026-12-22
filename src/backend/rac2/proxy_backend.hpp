@@ -17,6 +17,7 @@
 #include <array>
 #include <functional>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -129,8 +130,8 @@ public:
     int hand_item() const { return ready() ? m_engine.hand() : 0; }  // 0.52.8: the raw item in hand
     // Whether the bound weapon's own model is in the hand now (phase 4b).
     bool showing_model() const { return m_prop_shown; }
-    // The offset matrix (column-major) for a definition's model fields.
-    static void model_matrix(const WeaponDef& def, float out[16]);
+    // The offset matrix (column-major) for a definition's model fields, at a level.
+    static void model_matrix(const WeaponDef& def, float out[16], std::size_t level = 1);
     bool switching() const { return m_phase != Phase::Idle; }
 
     // Phase 5, step 1: while a custom weapon is bound (and the setting is on), the proxy id sits in
@@ -302,6 +303,7 @@ private:
     std::uint32_t m_prop_loads = 0xFFFFFFFFu;
     int m_prop = -1;                 // the prop of this load, for m_prop_model
     std::string m_prop_model;
+    std::map<std::string, int> m_props;  // every one made this load, by model
     bool m_prop_failed = false;      // prop_create refused this model in this load: not again
     bool m_prop_shown = false;
     std::uint32_t m_prop_on = 0;     // the held moby it was attached to

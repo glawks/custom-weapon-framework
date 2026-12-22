@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.59.0 (not released)
+
+- A weapon can have a model for each level: `level_model_source` and `level_model_scale` in
+  `orw_weapon_desc`. A level without one holds the weapon's own model.
+- A weapon's models can be files of its own mod: set `model_source` (or `menu_model_source`) and
+  leave `model_game` out. The mod may make the file itself before it registers.
+- Mods built against an older `service.h` keep working as the description grows: what theirs lacks
+  counts as 0. Before, the framework refused any description shorter than its own.
+- Changing between weapons with models of their own no longer makes a new prop each time (OpenRAC
+  has 256 for all mods until the next level load).
+
 ## 0.58.0 (20 Dec 2026)
 
 - Kill XP goes to the custom weapon that hit the enemy, even if the player switched to another
