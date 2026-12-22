@@ -76,6 +76,8 @@ public:
     std::int32_t max_ammo(Handle h) const;
     // The presentation for the weapon's current level.
     std::uint32_t presentation(Handle h) const;
+    // Its name at its current level. Valid as long as the weapon is registered; "" for none.
+    const std::string& name(Handle h) const;
     // XP from the current level to the next: *into, *span (span 0 at the last level).
     void level_progress(Handle h, std::uint32_t* into, std::uint32_t* span) const;
     // Adds `amount` XP (saturating). Each level reached fills the ammo to the new cap.

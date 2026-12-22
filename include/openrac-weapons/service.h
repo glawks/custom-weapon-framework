@@ -75,7 +75,7 @@ typedef struct orw_weapon_desc {
     /* Who it is. */
     const char* owner;        /* the registering mod's id */
     const char* id;           /* "<owner>/<name>", lowercase letters, digits, '-', '_' */
-    const char* name;         /* shown in the HUD and menus */
+    const char* name;         /* shown in the HUD and menus (see also `level_name`) */
     const char* description;  /* the vendor's description line */
 
     /* How it behaves. */
@@ -149,6 +149,10 @@ typedef struct orw_weapon_desc {
      * level. A level-up changes the model at once. */
     const char* level_model_source[ORW_MAX_LEVELS];
     float level_model_scale[ORW_MAX_LEVELS];
+
+    /* Since 0.60.0: the name at each level (optional), shown everywhere in place of `name` while the
+     * weapon has that level. Null or "": `name`. The `id` stays the same. */
+    const char* level_name[ORW_MAX_LEVELS];
 } orw_weapon_desc;
 
 /* What the trigger callback is told each tick the weapon is in hand. */

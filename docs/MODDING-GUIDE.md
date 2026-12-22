@@ -122,7 +122,7 @@ Crates never give XP.
   Since 0.59.0, leave `model_game` out to use a .glb of your own mod's folder
   (`model_source = "assets/my-gun.glb"`), and give `level_model_source` (and `level_model_scale`)
   for a gun that changes with its level. A 0.58.0 framework shows the look's gun instead, so
-  require 0.59.0 if that matters.
+  require 0.59.0 if that matters. Since 0.60.0, `level_name` gives a level a name of its own.
 - **Do it yourself:** leave the model fields empty, then `prop_create` and
   `prop_attach` to hero joint 56. Hide the stock held moby with **both**
   `moby_hide` and `moby_visuals(class -1)`: one alone isn't enough.

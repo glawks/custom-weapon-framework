@@ -394,7 +394,7 @@ struct Pages {
         const bool name = shown_on == kWeapons ? id == static_cast<std::int16_t>(backend.proxy_row_u32(0x48) & 0xFFFF)
                                                : id == static_cast<std::int32_t>(backend.proxy_row_u32(0x08));
         if (!name) return got;
-        const std::int32_t at = slot_text(2, registry.def(cell[last_cursor])->name);
+        const std::int32_t at = slot_text(2, registry.name(cell[last_cursor]));
         return at != 0 ? at : got;
     }
     // 0.34.0 probe, 0.44.0 native editor: in the editor the grid (DrawItemGrid) calls Item_Colors
@@ -824,7 +824,7 @@ struct Pages {
                 for (int j = 0; j < kCells; ++j)
                     if (held != orw::kNoWeapon && cell[j] == held) s.active = j;
                 s.cursor = last_cursor;
-                if (last_cursor >= 0 && last_cursor < kCells && cell[last_cursor]) s.name = registry.def(cell[last_cursor])->name;
+                if (last_cursor >= 0 && last_cursor < kCells && cell[last_cursor]) s.name = registry.name(cell[last_cursor]);
             }
             // Once a run: where the panel and the icon widget are, to place the overlay (5b run 2).
             if (!dumped && valid(pos) && screen == kWeapons) {

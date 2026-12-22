@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.59.0";
+constexpr const char* kModVersion = "0.60.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -500,7 +500,7 @@ void make_hud_snapshot() {
     if (g_hud && h != orw::kNoWeapon) {
         const orw::WeaponState* st = g_registry.state(h);
         hud.show = true;
-        hud.name = g_registry.def(h)->name;
+        hud.name = g_registry.name(h);
         hud.ammo = g_registry.max_ammo(h) > 0 ? std::to_string(st->ammo) + " / " + std::to_string(g_registry.max_ammo(h))
                                               : "endless";
         hud.level = "Lv " + std::to_string(st->level);
@@ -573,7 +573,7 @@ void on_tick_boundary() {
     const char* hand = !g_verified ? "off on this disc"
                        : active == g_weapon_a ? "Test Rifle"
                        : active == g_weapon_b ? "Test Lobber"
-                       : (active != orw::kNoWeapon && active == g_weapon_c) ? g_registry.def(active)->name.c_str()
+                       : (active != orw::kNoWeapon && active == g_weapon_c) ? g_registry.name(active).c_str()
                                               : "none";
     g_mod->menu_look(kMenuInfoHand, OPENRAC_DEVELOPER_MENU_INFO, hand);
     g_mod->menu_look(kMenuInfoA, OPENRAC_DEVELOPER_MENU_INFO, ammo_text(g_weapon_a).c_str());
@@ -811,6 +811,8 @@ int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void*
         def.model_offset[i] = d->model_offset[i];
         def.model_rotation[i] = d->model_rotation[i];
     }
+    // 0.60.0: a name for each level.
+    for (uint32_t i = 0; i < d->level_count; ++i) def.level_name.push_back(d->level_name[i] ? d->level_name[i] : "");
     // 0.59.0: a model for each level; one that is missing leaves that level with the weapon's.
     for (uint32_t i = 0; i < d->level_count; ++i) {
         const char* const source = d->level_model_source[i];
@@ -964,7 +966,7 @@ int32_t svc_describe(uint32_t weapon, orw_catalog_entry* out) {
     const orw::WeaponState* st = g_registry.state(weapon);
     out->weapon = weapon;
     out->id = d->id.c_str();
-    out->name = d->name.c_str();
+    out->name = g_registry.name(weapon).c_str();
     out->description = d->description.c_str();
     out->icon = g_backend ? g_backend->icon_of(g_registry, weapon) : 0;
     out->item = orw::rac2::ProxyBackend::kProxyId;
@@ -1413,7 +1415,7 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t nam
     const std::string look_text = read(text_of(look_id));
     std::string text = look_text;
     const std::string look_name = read(text_of(name_id));
-    const std::string& name = g_registry.def(h)->name;
+    const std::string& name = g_registry.name(h);
     bool swapped = false;
     // 0.55.6: the message can wrap part of the name in colour codes ("Got %d Ultra \x??Mini-Nuke\x??
     // ammo"), so the name is found with those left out; codes inside it then go around ours.
@@ -1482,7 +1484,7 @@ void tick_wheel_names() {
         log(b);
     }
     std::lock_guard<std::mutex> g(g_wheel_lock);
-    g_wheel_name = h != orw::kNoWeapon ? g_registry.def(h)->name : std::string();
+    g_wheel_name = h != orw::kNoWeapon ? g_registry.name(h) : std::string();
     g_wheel_ammo.clear();
     if (h != orw::kNoWeapon && g_registry.max_ammo(h) > 0)
         g_wheel_ammo = std::to_string(g_registry.state(h)->ammo) + "/" + std::to_string(g_registry.max_ammo(h));
@@ -1945,7 +1947,7 @@ void load(openrac::Mod& mod) {
             // 0.48.0: the wheel's name for a custom slot (row 33's name id, u16 at +0x48).
             if (g_wheel_native && g_wheel_text_h != orw::kNoWeapon && g_registry.valid(g_wheel_text_h) &&
                 id == static_cast<std::int16_t>(g_backend->proxy_row_u32(0x48) & 0xFFFF)) {
-                const std::int32_t at = s_vendor.slot_text(*g_mod, 3, g_registry.def(g_wheel_text_h)->name);
+                const std::int32_t at = s_vendor.slot_text(*g_mod, 3, g_registry.name(g_wheel_text_h));
                 if (at != 0) return at;
             }
             const std::int32_t v = ok() ? s_vendor.text(*g_mod, g_registry, *g_backend, id, r) : r;
@@ -2078,4 +2080,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.59.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.60.0", load)

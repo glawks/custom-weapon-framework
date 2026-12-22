@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.60.0 (not released)
+
+- A weapon can have another name at some of its levels: `level_name` in `orw_weapon_desc`. The HUD,
+  wheel, Weapons screen, vendor, pickup messages and `describe` show the current level's.
+
 ## 0.59.0 (not released)
 
 - A weapon can have a model for each level: `level_model_source` and `level_model_scale` in

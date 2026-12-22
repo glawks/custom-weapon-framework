@@ -443,6 +443,23 @@ void test_model_validation() {
     CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
     d.level_model.clear();
     d.level_model_scale.clear();
+    // A name for each level.
+    d.level_name = {"", "Second"};
+    {
+        Registry r;
+        Handle h = orw::kNoWeapon;
+        CHECK(r.register_weapon("orw-test", d, &h) == Result::Ok);
+        CHECK(r.name(h) == d.name && r.name(h + 1).empty());
+        CHECK(r.grant(h) == Result::Ok && r.add_xp(h, 10) == Result::Ok);
+        CHECK(r.name(h) == "Second" && r.def(h)->name == d.name);
+    }
+    for (const std::string& bad : {std::string(41, 'x'), std::string("two\nlines")}) {
+        d.level_name[1] = bad;
+        CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    }
+    d.level_name = {"", "", "Third"};
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    d.level_name.clear();
     d.level_xp.clear();
     d.model_scale = 0.0f;
     CHECK_EQ_R(Registry::validate("orw-test", d), Result::InvalidField);

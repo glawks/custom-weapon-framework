@@ -100,6 +100,12 @@ struct WeaponDef {
     std::vector<std::string> level_model;
     std::vector<float> level_model_scale;
 
+    // 0.60.0: a name for each level ("" or missing: `name`).
+    std::vector<std::string> level_name;
+    const std::string& name_at(std::size_t level) const {
+        return level >= 1 && level <= level_name.size() && !level_name[level - 1].empty() ? level_name[level - 1] : name;
+    }
+
     // The model at a level (1 up) and its scale.
     const std::string& model_at(std::size_t level) const {
         return level >= 1 && level <= level_model.size() && !level_model[level - 1].empty() ? level_model[level - 1] : model;

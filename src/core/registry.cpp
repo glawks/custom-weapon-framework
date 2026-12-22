@@ -147,6 +147,10 @@ Result Registry::validate(std::string_view caller_mod, const WeaponDef& d) {
     if (d.level_presentation.size() > levels) return Result::InvalidField;
     if (!std::isfinite(d.xp_scale) || d.xp_scale < 0.0f || d.xp_scale > kMaxXpScale) return Result::InvalidField;
     if (d.ammo_price < 0 || (d.ammo_price > 0 && d.max_ammo == 0)) return Result::InvalidField;
+    if (d.level_name.size() > levels) return Result::InvalidField;
+    for (const std::string& n : d.level_name) {
+        if (n.size() > kMaxName || !printable(n)) return Result::InvalidField;
+    }
     // Model.
     const auto good_model = [](std::string_view m) {
         return m.empty() || (m.size() <= kMaxIcon && printable(m) && m.size() >= 5 && m.substr(m.size() - 4) == ".glb" &&
@@ -276,6 +280,12 @@ std::int32_t Registry::cap(const Entry& e) {
 std::int32_t Registry::max_ammo(Handle h) const {
     const Entry* e = entry(h);
     return e ? cap(*e) : 0;
+}
+
+const std::string& Registry::name(Handle h) const {
+    static const std::string none;
+    const Entry* e = entry(h);
+    return e ? e->def.name_at(e->state.level) : none;
 }
 
 std::uint32_t Registry::presentation(Handle h) const {

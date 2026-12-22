@@ -371,8 +371,9 @@ struct Vendor {
         const std::uint32_t w08 = backend.proxy_row_u32(0x08), w44 = backend.proxy_row_u32(0x44);
         if (static_cast<std::int32_t>(w08) != static_cast<std::int16_t>(w44 >> 16)) return;  // ids differ: text() tells them apart
         const orw::WeaponDef* d = registry.def(h);
-        if (slot_text(mod, 0, d->name) == 0) return;
-        const std::string t = name_open ? std::string(1, name_open) + d->name + std::string(1, name_close) : d->name;
+        const std::string& name = registry.name(h);
+        if (slot_text(mod, 0, name) == 0) return;
+        const std::string t = name_open ? std::string(1, name_open) + name + std::string(1, name_close) : name;
         if (slot_text(mod, 1, t + ": " + d->description) == 0) return;
         saved_08 = w08;
         saved_44 = w44;
@@ -528,6 +529,7 @@ struct Vendor {
         const auto name_id = static_cast<std::int16_t>(names & 0xFFFF);  // +0x48
         const auto text_id = static_cast<std::int16_t>(texts >> 16);     // +0x46 (decomp PreviewInfo.text)
         const orw::WeaponDef* d = registry.def(h);
+        const std::string& name = registry.name(h);
         // 0.52.1: PAL showed the description in the name box too: which ids the vendor asks while
         // our entry is under the cursor, once each (16 at most).
         if (asked_logged.size() < 16 && asked_logged.insert(id | (drawing ? 0x100000 : 0)).second) {
@@ -537,9 +539,9 @@ struct Vendor {
                           static_cast<unsigned>(text_id & 0xFFFF), static_cast<unsigned>(got));
             if (log) log(b);
         }
-        if (id == name_id) return slot_text(mod, 0, d->name);
+        if (id == name_id) return slot_text(mod, 0, name);
         if (id == text_id) {
-            std::string t = name_open ? std::string(1, name_open) + d->name + std::string(1, name_close) : d->name;
+            std::string t = name_open ? std::string(1, name_open) + name + std::string(1, name_close) : name;
             return slot_text(mod, 1, t + ": " + d->description);
         }
         return got;
