@@ -229,33 +229,33 @@ struct Pages {
     std::int32_t stand_in_ammo = 0;
     bool stand_in_raised = false;
     std::function<void(int, std::int32_t)> set_item_ammo;
-    // 0.39.0 (docs/22): each weapon's own picture (null: none). Set by main.cpp.
+    // 0.39.0 (docs/22): each weapon's own picture (null: none), 0.61.0 at its level. Set by main.cpp;
+    // it stays where it is for as long as the mod runs.
     std::function<const weapon_picture::Picture*(orw::Handle)> picture_of;
     int painted_slot = -1;                  // the stream buffer holding our picture (0 or 1)
     std::uint32_t painted_buffer = 0;
     orw::Handle painted = orw::kNoWeapon;
+    const weapon_picture::Picture* painted_picture = nullptr;
     // 0.39.1: the stock picture's see-through texels are kept see-through in ours (its frame
-    // shape). The port's sharper pictures are keyed by the painted colours, so each weapon gets a
+    // shape). The port's sharper pictures are keyed by the painted colours, so each picture gets a
     // page per mask it is painted with (pages are sent before painting).
-    struct SharpKey { orw::Handle h; std::uint64_t mask; bool operator<(const SharpKey& o) const { return h != o.h ? h < o.h : mask < o.mask; } };
-    std::map<SharpKey, std::vector<std::uint8_t>> sharp_rgb;  // painted colours per (weapon, mask)
+    struct SharpKey { const weapon_picture::Picture* picture; std::uint64_t mask; bool operator<(const SharpKey& o) const { return picture != o.picture ? std::less<>()(picture, o.picture) : mask < o.mask; } };
+    std::map<SharpKey, std::vector<std::uint8_t>> sharp_rgb;  // painted colours per (picture, mask)
     std::vector<std::uint8_t> painting;                      // scratch: the texels to paint
     std::map<std::int32_t, std::vector<std::uint8_t>> stock_clear;  // stock picture index -> its see-through texels
     // 0.42.0: the icon stand-ins' pages (icon_store), sent in the same call: sharp_cells replaces
     // all of this mod's pages at once. Set by main.cpp.
     std::function<void(std::vector<icon_store::Store::SharpPage>&)> extra_sharp;
     bool send_sharp(openrac::Mod& mod) {
-        if (!mod.has_sharp_cells() || !picture_of) return false;
+        if (!mod.has_sharp_cells()) return false;
         std::vector<icon_store::Store::SharpPage> all;
         for (auto& [k, rgb] : sharp_rgb) {
-            const weapon_picture::Picture* pic = picture_of(k.h);
-            if (pic == nullptr) continue;
             icon_store::Store::SharpPage pg{};
             pg.cell.size = sizeof pg.cell;
             pg.cell.w = weapon_picture::kSize;
             pg.cell.h = weapon_picture::kSize;
             pg.cell.rgb = rgb.data();
-            pg.cell.sharp = pic->sharp.data();
+            pg.cell.sharp = k.picture->sharp.data();
             pg.size = weapon_picture::kSize;
             pg.scale = weapon_picture::kScale;
             all.push_back(pg);
@@ -288,6 +288,7 @@ struct Pages {
         painted_slot = -1;
         painted_buffer = 0;
         painted = orw::kNoWeapon;
+        painted_picture = nullptr;
     }
     void tick_picture(openrac::Mod& mod) {
         const orw::Handle h = (on && shown_on == kWeapons && last_cursor >= 0 && last_cursor < kCells) ? cell[last_cursor] : orw::kNoWeapon;
@@ -306,7 +307,7 @@ struct Pages {
         const std::int32_t loaded = mem.read<std::int32_t>(s + 0x50 + 4 * static_cast<std::uint32_t>(slot));
         const std::int32_t wanted = mem.read<std::int32_t>(s + 0x58);
         if (!valid(buf) || loaded != wanted || loaded < 0) return;
-        if (painted_slot == slot && painted_buffer == buf && painted == h) return;
+        if (painted_slot == slot && painted_buffer == buf && painted == h && painted_picture == pic) return;
         if (mem.read<std::int32_t>(buf + 8) != weapon_picture::kSize || mem.read<std::int32_t>(buf + 0xC) != weapon_picture::kSize) {
             if (painted != h) log("weapons page 2: the game's picture is not 256 by 256; left as it is");
             painted = h;
@@ -341,7 +342,7 @@ struct Pages {
                 mask = (mask ^ i) * 1099511628211ull;
             }
         }
-        const SharpKey key{h, mask};
+        const SharpKey key{pic, mask};
         if (sharp_rgb.find(key) == sharp_rgb.end()) {
             std::vector<std::uint8_t> rgb(n * 3);
             for (std::size_t i = 0; i < n; ++i) {
@@ -361,6 +362,7 @@ struct Pages {
         painted_slot = slot;
         painted_buffer = buf;
         painted = h;
+        painted_picture = pic;
         log("weapons page 2: picture of " + std::to_string(h) + " painted into buffer " + std::to_string(slot) +
             " (in place of picture " + std::to_string(loaded) + ")");
     }

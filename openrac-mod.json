@@ -2,7 +2,7 @@
   "format": 2,
   "id": "custom-weapon-framework",
   "name": "Custom Weapon Framework",
-  "version": "0.60.0",
+  "version": "0.61.0",
   "author": "glawks",
   "description": "Lets other mods add their own weapons to Ratchet & Clank: Going Commando (NTSC-U v1.01, PAL, NTSC-U v2.00). Each custom weapon has its own ammo, XP, levels, icon, picture and save, and shows in quick select, the Weapons screen, the HUD and the vendor like a stock weapon; crates drop its ammo. Weapon mods register through the service custom-weapon-framework/registry. On its own it adds no weapons: turn on Developer mode for two test weapons.",
   "license": "GPL-3.0-or-later",

@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.60.0";
+constexpr const char* kModVersion = "0.61.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -273,7 +273,8 @@ T dev_setting(const char* key, T off) {
 // 0.57.0: always both (moby_hide + moby_visuals(-1)): only both together hide it (phase 4b).
 void apply_hide_mode() { g_engine->set_hide_mode(0); }
 // 0.39.0 (docs/22): each weapon's own Weapons-screen picture, made at registration.
-std::map<orw::Handle, weapon_picture::Picture> g_pictures;
+// 0.61.0: by weapon and level (1 up), level 0 being the weapon's own for the levels without one.
+std::map<std::pair<orw::Handle, std::uint32_t>, weapon_picture::Picture> g_pictures;
 
 // 0.41.0: a PNG as RGBA; a relative path is under <plugins folder>/<owner>/. Empty on failure
 // (logged, with `what` naming it).
@@ -307,18 +308,19 @@ std::vector<std::uint8_t> read_png(const std::string& what, const std::string& o
     return out;
 }
 
-void load_picture(orw::Handle h, const std::string& owner, const std::string& path) {
+void load_picture(orw::Handle h, const std::string& owner, const std::string& path, std::uint32_t level = 0) {
     int w = 0, hh = 0;
-    const std::vector<std::uint8_t> px = read_png("picture of " + g_registry.def(h)->id, owner, path, &w, &hh);
+    const std::string what = "picture of " + g_registry.def(h)->id + (level > 0 ? " at level " + std::to_string(level) : "");
+    const std::vector<std::uint8_t> px = read_png(what, owner, path, &w, &hh);
     if (px.empty()) return;
     weapon_picture::Picture pic;
     std::string why;
     const bool ok = weapon_picture::make(px.data(), w, hh, &pic, &why);
     if (!ok) {
-        log("picture of " + g_registry.def(h)->id + ": " + why);
+        log(what + ": " + why);
         return;
     }
-    g_pictures[h] = std::move(pic);
+    g_pictures[{h, level}] = std::move(pic);
 }
 
 // 0.41.0 (docs/23): each weapon's own icon, kept by the framework and put into the game's icon
@@ -858,6 +860,10 @@ int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void*
     g_clients[h - 1] = Client{trigger, user};
     if (d->menu_picture && *d->menu_picture)
         load_picture(h, d->owner, d->menu_picture);
+    for (uint32_t i = 0; i < d->level_count; ++i) {
+        const char* const picture = d->level_menu_picture[i];
+        if (picture && *picture) load_picture(h, d->owner, picture, i + 1);
+    }
     if (d->icon_picture && *d->icon_picture) load_icon(h, d->owner, d->icon_picture);
     if (g_weapon_c == orw::kNoWeapon) g_weapon_c = h;
     if (out) *out = h;
@@ -1758,7 +1764,9 @@ void load(openrac::Mod& mod) {
         g_pages = std::make_unique<menu_pages::Pages>();
         g_pages->set_item_ammo = [](int id, std::int32_t a) { if (g_backend) g_backend->set_item_ammo(id, a); };
         g_pages->picture_of = [](orw::Handle h) -> const weapon_picture::Picture* {
-            const auto it = g_pictures.find(h);
+            const orw::WeaponState* st = g_registry.state(h);
+            auto it = g_pictures.find({h, st ? st->level : 0});
+            if (it == g_pictures.end()) it = g_pictures.find({h, 0});
             return it == g_pictures.end() ? nullptr : &it->second;
         };
         g_pages->slot_text = [](int slot, const std::string& t) { return s_vendor.slot_text(*g_mod, slot, t); };
@@ -2080,4 +2088,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.60.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.61.0", load)

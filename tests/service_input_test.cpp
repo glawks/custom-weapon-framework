@@ -25,6 +25,7 @@ static_assert(offsetof(orw_weapon_desc, icon_picture) == 248);
 static_assert(offsetof(orw_weapon_desc, pickup_ammo) == 256);
 static_assert(offsetof(orw_weapon_desc, level_model_source) == 264);
 static_assert(offsetof(orw_weapon_desc, level_name) == 264 + ORW_MAX_LEVELS * 12);
+static_assert(offsetof(orw_weapon_desc, level_menu_picture) == 264 + ORW_MAX_LEVELS * 20);
 #endif
 
 void test_descriptions() {
@@ -36,11 +37,17 @@ void test_descriptions() {
     given.level_model_source[1] = "two.glb";
     given.level_model_scale[1] = 2.0f;
     given.level_name[1] = "Second";
+    given.level_menu_picture[1] = "two.png";
 
     given.size = sizeof given;
     CHECK(weapon_desc::read(&given, &read));
     CHECK(read.pickup_ammo == 7 && read.level_model_source[1] == given.level_model_source[1]);
-    CHECK(read.level_name[1] == given.level_name[1]);
+    CHECK(read.level_name[1] == given.level_name[1] && read.level_menu_picture[1] == given.level_menu_picture[1]);
+
+    // 0.60.0.
+    given.size = offsetof(orw_weapon_desc, level_menu_picture);
+    CHECK(weapon_desc::read(&given, &read));
+    CHECK(read.level_name[1] == given.level_name[1] && read.level_menu_picture[1] == nullptr);
 
     // 0.59.0.
     given.size = offsetof(orw_weapon_desc, level_name);

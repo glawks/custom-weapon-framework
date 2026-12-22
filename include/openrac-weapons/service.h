@@ -128,7 +128,7 @@ typedef struct orw_weapon_desc {
      * screen (optional), a PNG; a relative path is under the registering mod's own folder
      * (<plugins folder>/<owner>/, e.g. "assets/my-gun.png"). Any size: it is fitted, kept in
      * shape, into the picture's 3:2 frame (the rest see-through), drawn at the game's 256 by 256
-     * and given to the port at 1024 by 1024 so it shows sharp. Without it, the look's picture. */
+     * and given to the port at 1024 by 1024 so it shows sharp. Without it, the look's picture (see also `level_menu_picture`). */
     const char* menu_picture;
 
     /* Since openrac-weapons 0.41.0: its icon (optional; the quick select wheel, the HUD and the
@@ -153,6 +153,10 @@ typedef struct orw_weapon_desc {
     /* Since 0.60.0: the name at each level (optional), shown everywhere in place of `name` while the
      * weapon has that level. Null or "": `name`. The `id` stays the same. */
     const char* level_name[ORW_MAX_LEVELS];
+
+    /* Since 0.61.0: the Weapons screen's picture at each level (optional), found and fitted as
+     * `menu_picture` is. Null, or one that can't be read: `menu_picture`. */
+    const char* level_menu_picture[ORW_MAX_LEVELS];
 } orw_weapon_desc;
 
 /* What the trigger callback is told each tick the weapon is in hand. */

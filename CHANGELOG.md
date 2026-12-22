@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.0 (not released)
+
+- A weapon can have a Weapons screen picture for each level: `level_menu_picture` in
+  `orw_weapon_desc`. A level without one shows `menu_picture`.
+
 ## 0.60.0 (not released)
 
 - A weapon can have another name at some of its levels: `level_name` in `orw_weapon_desc`. The HUD,
