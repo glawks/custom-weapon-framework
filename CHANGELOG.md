@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.1 (not released)
+
+- The pickup message ("Got 1 ... ammo") changes its name as soon as the weapon reaches a level with a
+  `level_name`. It kept the old name until the next level load or until another custom weapon's message.
+
 ## 0.61.0 (not released)
 
 - A weapon can have a Weapons screen picture for each level: `level_menu_picture` in

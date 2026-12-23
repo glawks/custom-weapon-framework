@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.61.0";
+constexpr const char* kModVersion = "0.61.1";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -1334,6 +1334,7 @@ bool g_text_hooked = false;
 constexpr std::int32_t kPickupTextOne = 0x7F14, kPickupTextMany = 0x7F15;
 struct PickupText {
     orw::Handle slots_for = orw::kNoWeapon;  // whose message slots 4/5 hold now
+    std::string slots_name;                  // and the name in it: a level can have its own
     std::uint32_t slots_loads = 0xFFFFFFFFu;
 };
 PickupText g_pickup_text;
@@ -1347,7 +1348,8 @@ void pickup_slots_for(orw::Handle h) {
     if (!g_mod->has_world() || g_mod->loaded_level() < 0) return;
     const std::uint32_t ours = static_cast<std::uint32_t>(kPickupTextOne) | (static_cast<std::uint32_t>(kPickupTextMany) << 16);
     const std::uint32_t loads = g_mod->play_status().loads;
-    if (g_pickup_text.slots_for != h || g_pickup_text.slots_loads != loads) {
+    const std::string& name = g_registry.name(h);
+    if (g_pickup_text.slots_for != h || g_pickup_text.slots_name != name || g_pickup_text.slots_loads != loads) {
         using TextById = std::int32_t (*)(std::int32_t);
         static TextById text_fn = g_mod->function<TextById>(r2::ui().fn_text_by_id);
         if (!text_fn) return;  // ids left as the look's
@@ -1358,6 +1360,7 @@ void pickup_slots_for(orw::Handle h) {
         const std::string many = pickup_message(h, static_cast<std::int16_t>(w >> 16), name_id, text_of);
         if (s_vendor.slot_text(*g_mod, 4, one) == 0 || s_vendor.slot_text(*g_mod, 5, many) == 0) return;
         g_pickup_text.slots_for = h;
+        g_pickup_text.slots_name = name;
         g_pickup_text.slots_loads = loads;
     }
     if (g_backend->proxy_row_u32(0x38) != ours) g_backend->set_proxy_row_u32(0x38, ours);
@@ -1406,7 +1409,7 @@ void drops_end_of_tick(bool playing) {
 // The pickup message for slot 4 (one round) or 5 (more): the look's own text with its name
 // swapped for the weapon's. The game's message box (msg_box_init_localized) looks the id up
 // without going through the Text_ById hook (0.55.4 run: an empty box), so the slots are filled
-// ahead, each time the bound weapon or its look changes.
+// ahead, each time the bound weapon, its name or its look changes.
 std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t name_id,
                            const std::function<std::int32_t(std::int32_t)>& text_of) {
     const auto mem = g_mod->memory();
@@ -1459,8 +1462,8 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t nam
             swapped = true;
         }
     }
-    static std::set<std::string> logged;  // once per weapon and text
-    if (logged.insert(std::to_string(h) + "/" + std::to_string(look_id)).second)
+    static std::set<std::string> logged;  // once per weapon, name and text
+    if (logged.insert(std::to_string(h) + "/" + name + "/" + std::to_string(look_id)).second)
         log("pickup message " + std::to_string(look_id) + ": \"" + look_text + "\" (look name \"" + look_name + "\") -> \"" +
         text + "\"" + (swapped ? "" : " (name not found: look's text kept)"));
     return text;
@@ -2096,4 +2099,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.61.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.61.1", load)
