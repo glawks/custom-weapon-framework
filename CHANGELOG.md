@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.61.2 (not released)
+
+- The pickup message colours only the weapon's name, as the game's own do. The word "ammo" after it
+  had the name's colour too.
+
 ## 0.61.1 (not released)
 
 - The pickup message ("Got 1 ... ammo") changes its name as soon as the weapon reaches a level with a

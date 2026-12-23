@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.61.1";
+constexpr const char* kModVersion = "0.61.2";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -1429,7 +1429,7 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t nam
     const std::string& name = g_registry.name(h);
     bool swapped = false;
     // 0.55.6: the message can wrap part of the name in colour codes ("Got %d Ultra \x??Mini-Nuke\x??
-    // ammo"), so the name is found with those left out; codes inside it then go around ours.
+    // ammo"), so the name is found with those left out; its codes then go around ours.
     auto printable = [](char c) { return static_cast<unsigned char>(c) >= 32 && static_cast<unsigned char>(c) < 127; };
     auto find_span = [&](const std::string& want, std::size_t* b, std::size_t* e) {
         std::string plain;
@@ -1452,13 +1452,18 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t nam
         const bool found = find_span(look_name, &b, &e);
         const bool found_up = !found && find_span(up, &b, &e);
         if (found || found_up) {
-            std::string codes;
-            for (std::size_t i = b; i < e; ++i)
-                if (!printable(text[i])) codes += text[i];
+            // 0.61.2: what follows the name's last letter ends its colour, and stays after ours. A
+            // code inside the name starts it part way: ours is coloured whole then. A code before
+            // the name is not in the span, so it stays as it is.
+            std::size_t last = e;
+            while (last > b && !printable(text[last - 1])) --last;
+            const std::string after = text.substr(last, e - last);
+            std::string before;
+            for (std::size_t i = b; i < last && before.empty(); ++i)
+                if (!printable(text[i])) before += text[i];
             std::string n;  // the message is a printf format: a '%' in the name is doubled
             for (char c : found ? name : name_up) n += c == '%' ? std::string("%%") : std::string(1, c);
-            const std::string with = codes.size() >= 2 ? std::string(1, codes.front()) + n + std::string(1, codes.back()) : n;
-            text.replace(b, e - b, with);
+            text.replace(b, e - b, before + n + after);
             swapped = true;
         }
     }
@@ -2099,4 +2104,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.61.1", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.61.2", load)
