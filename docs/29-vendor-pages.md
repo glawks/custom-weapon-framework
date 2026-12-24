@@ -1,12 +1,17 @@
 # 29. Pages at the vendor (0.66.0)
 
-Status: works in the game with two pages (0.66.0, NTSC-U, 24 Dec 2026). Page 3 and up, PAL and v2.00 are
-not tested yet.
+Status: works in the game with two and three pages (0.66.1, NTSC-U, 24 Dec 2026). PAL and v2.00 are not
+tested yet, nor is the 0.66.2 planet rule below.
 
 Run 1 (0.66.0, NTSC-U, Endako): `Page 1/2` with the game's 11 entries, 4 custom entries on page 2,
 turning both ways, buying Test Rifle for 5,000 bolts, and ammo for two custom weapons. One fault: with the
 Acid Lobber in use, the bought Test Rifle did not go in hand. The game equips item 33 after a purchase,
 and that was taken for the weapon already bound. 0.66.1 puts the bought one in hand when play resumes.
+
+Run 2 (0.66.1, NTSC-U): that fault is gone. The RY3NO (`vendor_planet` 4, Barlow) was taken away and was
+not for sale on levels 2, 19 or 20, on a save that had never been to Barlow; it was sold after going
+there. Only the weapon's own planet counted. Since 0.66.2 a later planet of the story counts too: levels
+0 to 20 are in story order, and a level past 20 (not part of that order) still counts only for itself.
 
 ## What it does
 
