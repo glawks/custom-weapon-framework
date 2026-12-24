@@ -19,6 +19,7 @@ int g_failures = 0;
 
 // Endako's figures (docs/23): the tightest level seen.
 constexpr int kIcons = 90, kFrames = 222, kPalettes = 75, kTextures = 209;
+constexpr int kSlots = 32;
 constexpr std::uint32_t kPoolStart = 0x1000000, kPoolFree = 9648;
 constexpr std::uint32_t kBlocks = 0xA0000, kBlocksSize = 0x5F000;
 
@@ -166,19 +167,19 @@ struct World {
 
 bool in_block(std::uint32_t a) { return a >= g_block && a < g_block + g_block_size; }
 
-// All 24 on the tightest level, with the HUD pool left alone, and again on the next level.
-void test_block_holds_24() {
-    World w(24, true);
+// A page and the ring on the tightest level, with the HUD pool left alone, and again on the next level.
+void test_block_holds_all() {
+    World w(kSlots, true);
     const std::uint32_t pool = rd<std::uint32_t>(pool_at());
     w.tick(false);
     CHECK(rd<std::uint32_t>(tables_at() + 4) == kPoolStart + 0xB4);  // not before play
     w.tick();
-    CHECK(w.shown() == 24 && w.stock_kept());
+    CHECK(w.shown() == kSlots && w.stock_kept());
     CHECK(rd<std::uint32_t>(pool_at()) == pool);
     for (std::uint32_t i = 1; i < 5; ++i) CHECK(in_block(rd<std::uint32_t>(tables_at() + 4 * i)));
     CHECK(g_block + g_block_size <= kBlocks + kBlocksSize);
     CHECK(std::all_of(&g_ram[g_block + g_block_size], &g_ram[g_block + g_block_size] + 4096, [](std::uint8_t v) { return v == 0; }));
-    CHECK(rd<std::int32_t>(kPoolStart + 24) == 61 && rd<std::int32_t>(kPoolStart + 56) == 174);
+    CHECK(rd<std::int32_t>(kPoolStart + 24) == 61 && rd<std::int32_t>(kPoolStart + 56) == 150 + kSlots);
 
     w.key.clear();
     ++w.loads;
@@ -186,22 +187,31 @@ void test_block_holds_24() {
     w.tick(false);
     CHECK(w.key.empty());
     w.tick();
-    CHECK(w.shown() == 24 && w.stock_kept() && rd<std::uint32_t>(pool_at()) == pool);
+    CHECK(w.shown() == kSlots && w.stock_kept() && rd<std::uint32_t>(pool_at()) == pool);
 }
 
 // More weapons than slots: the wanted ones get them, and turning a page swaps them.
 void test_swapping() {
-    World w(40, true);
+    World w(72, true);  // three pages
+    int sends = 0;
+    w.store.resend_sharp = [&] {
+        ++sends;
+        std::vector<icon_store::Store::SharpPage> pages;
+        w.store.sharp_pages(pages);
+        CHECK(pages.size() == static_cast<std::size_t>(kSlots));  // of 72: the port takes 64 at most
+    };
     w.tick();
-    CHECK(w.shown() == 24 && w.key[1] != 0 && w.key[24] != 0 && w.key.count(25) == 0);
-    std::rotate(w.order.begin(), w.order.begin() + 24, w.order.end());  // page 3's 16 first
-    w.tick(false);  // in the menu
-    CHECK(w.shown() == 24 && w.stock_kept());
-    for (orw::Handle h = 25; h <= 40; ++h) CHECK(w.key[h] != 0);
-    CHECK(w.key[1] != 0 && w.key[8] != 0 && w.key[9] == 0 && w.key[24] == 0);
-    std::rotate(w.order.begin(), w.order.begin() + 16, w.order.end());  // and back
+    CHECK(sends == 1 && w.shown() == kSlots && w.key[1] != 0 && w.key[kSlots] != 0 && w.key.count(kSlots + 1) == 0);
     w.tick(false);
-    CHECK(w.shown() == 24 && w.key[24] != 0 && w.key[25] == 0);
+    CHECK(sends == 1);  // nothing changed
+    std::rotate(w.order.begin(), w.order.begin() + 48, w.order.end());  // the last page first
+    w.tick(false);  // in the menu
+    CHECK(sends == 2 && w.shown() == kSlots && w.stock_kept());
+    for (orw::Handle h = 49; h <= 72; ++h) CHECK(w.key[h] != 0);
+    CHECK(w.key[1] != 0 && w.key[8] != 0 && w.key[9] == 0 && w.key[kSlots] == 0);
+    std::rotate(w.order.begin(), w.order.begin() + 24, w.order.end());  // and back
+    w.tick(false);
+    CHECK(w.shown() == kSlots && w.key[24] != 0 && w.key[72] == 0);
 }
 
 // Savestates bring back the memory, not what the mod remembers.
@@ -214,10 +224,10 @@ void test_savestates() {
     w.tick();
     g_ram = first;
     w.tick();
-    CHECK(w.shown() == 24 && w.key[40] != 0 && w.stock_kept());
+    CHECK(w.shown() == kSlots && w.key[40] != 0 && w.stock_kept());
     g_ram = before;
     w.tick();
-    CHECK(w.shown() == 24 && w.key[40] != 0 && w.stock_kept());
+    CHECK(w.shown() == kSlots && w.key[40] != 0 && w.stock_kept());
     // From another run, whose block sits elsewhere.
     World other(3, true);
     other.tick();
@@ -240,7 +250,7 @@ void test_without_block() {
     const std::uint32_t pool = rd<std::uint32_t>(pool_at());
     w.tick();
     const int fit = w.shown();
-    CHECK(fit >= 10 && fit < 24 && w.stock_kept());
+    CHECK(fit >= 10 && fit < kSlots && w.stock_kept());
     CHECK(rd<std::uint32_t>(pool_at()) > pool && !in_block(rd<std::uint32_t>(tables_at() + 4)));
     std::rotate(w.order.begin(), w.order.begin() + 30, w.order.end());
     w.tick(false);
@@ -262,7 +272,7 @@ void test_block_refused() {
 }  // namespace
 
 int main() {
-    test_block_holds_24();
+    test_block_holds_all();
     test_swapping();
     test_savestates();
     test_without_block();

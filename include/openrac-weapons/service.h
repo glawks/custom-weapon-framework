@@ -227,7 +227,8 @@ typedef struct orw_menu_page {
     uint32_t size;            /* set to sizeof(orw_menu_page) before the call */
     uint32_t screen;          /* ORW_SCREEN_*: the grid screen open now */
     uint32_t page;            /* 1: the game's own weapons; from 2: custom weapons */
-    uint32_t page_count;      /* 1 while no custom weapon can be shown */
+    uint32_t page_count;      /* 1 while no custom weapon can be shown; grows by one for
+                              * every 24 owned (since 0.65.0; at most 2 before) */
     uint32_t weapon[ORW_PAGE_CELLS]; /* the custom weapon in each cell, by row, 4 a row (0: none) */
     char prev_label[16];      /* the button to the page before and to the next, as the player's */
     char next_label[16];      /* device names them ("LT", "R2", "V") */

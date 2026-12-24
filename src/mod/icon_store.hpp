@@ -199,7 +199,7 @@ struct Store {
     // picture (sharp_cells). Set before the first level load.
     int standin = 0;
     // 0.43.0: the most stand-in slots a level gets (setting icon_slots; fewer when memory is short).
-    int max_slots = 24;
+    int max_slots = 32;
     static constexpr std::uint32_t kSlotKey = 61600;  // slot s has key kSlotKey + s
 
     // 0.43.1: the weapon whose icon a key shows now (0 none), and its 128 by 128 RGBA picture,
@@ -221,33 +221,42 @@ struct Store {
         std::vector<orw::Handle> want;
         for (orw::Handle h : order)
             if (want.size() < n && has(h) && std::find(want.begin(), want.end(), h) == want.end()) want.push_back(h);
-        for (std::size_t s2 = 0; s2 < n; ++s2) {
-            const orw::Handle h = slot_owner[s2];
-            if (h != orw::kNoWeapon && std::find(want.begin(), want.end(), h) == want.end()) {
-                slot_owner[s2] = orw::kNoWeapon;
-                paint(mod, s2);
-                if (installed) installed(h, 0);
-                if (log && slot_logs < 200) {
-                    log("icon slot " + std::to_string(s2) + ": handle " + std::to_string(h) + " leaves it (its look's icon)");
-                    ++slot_logs;
-                }
-            }
-        }
+        const std::vector<orw::Handle> before = slot_owner;
+        for (orw::Handle& h : slot_owner)
+            if (h != orw::kNoWeapon && std::find(want.begin(), want.end(), h) == want.end()) h = orw::kNoWeapon;
         for (orw::Handle h : want) {
             if (std::find(slot_owner.begin(), slot_owner.end(), h) != slot_owner.end()) continue;
             const auto free_slot = std::find(slot_owner.begin(), slot_owner.end(), orw::kNoWeapon);
             if (free_slot == slot_owner.end()) break;
-            const std::size_t s2 = static_cast<std::size_t>(free_slot - slot_owner.begin());
-            slot_owner[s2] = h;
-            paint(mod, s2);
-            if (installed) installed(h, kSlotKey + static_cast<std::uint32_t>(s2));
-            if (log && slot_logs < 200) {
-                log("icon slot " + std::to_string(s2) + ": handle " + std::to_string(h) + " (key " +
-                    std::to_string(kSlotKey + s2) + ")");
-                ++slot_logs;
+            *free_slot = h;
+        }
+        if (slot_owner == before) return;
+        // The port matches a texture to its sharp picture as the texels change, so those go first.
+        if (count() > kSharpAll && resend_sharp) resend_sharp();
+        auto say = [&](std::size_t s2, orw::Handle h, const std::string& what) {
+            if (!log || slot_logs >= 200) return;
+            log("icon slot " + std::to_string(s2) + ": handle " + std::to_string(h) + what);
+            ++slot_logs;
+        };
+        for (std::size_t s2 = 0; s2 < n; ++s2) {
+            if (slot_owner[s2] == before[s2]) continue;
+            if (before[s2] != orw::kNoWeapon) {
+                if (installed) installed(before[s2], 0);
+                say(s2, before[s2], " leaves it (its look's icon)");
             }
+            paint(mod, s2);
+        }
+        for (std::size_t s2 = 0; s2 < n; ++s2) {
+            if (slot_owner[s2] == before[s2] || slot_owner[s2] == orw::kNoWeapon) continue;
+            if (installed) installed(slot_owner[s2], kSlotKey + static_cast<std::uint32_t>(s2));
+            say(s2, slot_owner[s2], " (key " + std::to_string(kSlotKey + s2) + ")");
         }
     }
+
+    // 0.65.0: the port takes 64 sharp pages from a mod, weapon pictures included. Up to this many
+    // icons are all given once; with more, those in the slots, given again as the slots change.
+    static constexpr std::size_t kSharpAll = 40;
+    std::function<void()> resend_sharp;  // gives the port the pages again (menu_pages' send_sharp)
 
     // The stand-ins' sharper pictures, one page per icon (S by S, scale 128 / S), for sharp_cells.
     // The data stays owned by the store.
@@ -255,8 +264,10 @@ struct Store {
     void sharp_pages(std::vector<SharpPage>& out) {
         if (standin == 0) return;
         const int S = standin, scale = kBig / S;
+        const bool all = count() <= kSharpAll;
         for (orw::Handle h = 0; h < icons.size(); ++h) {
             if (!have[h]) continue;
+            if (!all && std::find(slot_owner.begin(), slot_owner.end(), h) == slot_owner.end()) continue;
             if (sharp_rgb.size() <= h) {
                 sharp_rgb.resize(h + 1);
                 sharp_big.resize(h + 1);
@@ -310,8 +321,8 @@ struct Store {
 private:
     // ---- 0.64.0: the block of game memory (guest_block), one for the whole run ----
     // {header, shared palette, kBlockSlots textures of 16 by 16, our copy of the four tables}.
-    static constexpr std::uint32_t kBlockSlots = 24, kBlockTexture = 256;
-    static constexpr std::uint32_t kBlockPalette = 128, kBlockPictures = 1024 + kBlockTexture * kBlockSlots;
+    static constexpr std::uint32_t kBlockSlots = 32, kBlockTexture = 256;
+    static constexpr std::uint32_t kBlockPalette = 256, kBlockPictures = 1024 + kBlockTexture * kBlockSlots;
     static constexpr std::uint32_t kBlockTables = kBlockPalette + kBlockPictures;
     static constexpr std::uint32_t kBlockTablesMax = 12288;  // the game's are about 4 KB, ours add 24 bytes a slot
     static constexpr std::uint32_t kBlockBytes = kBlockTables + kBlockTablesMax;
