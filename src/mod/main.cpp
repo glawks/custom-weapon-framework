@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.66.1";
+constexpr const char* kModVersion = "0.67.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -2030,8 +2030,10 @@ void load(openrac::Mod& mod) {
         g_icons.log = [](const std::string& l) { log(l); };
         // 0.42.0 (docs/23 milestone 4): stand-in icons, for the probe.
         {
-            const std::string m = "16";  // 0.42.0: 16 by 16 stand-ins (docs/23 milestone 4)
-            g_icons.standin = 16;
+            // 0.67.0 (docs/30): 32 by 32, the size of the game's own icons (16 before); Developer mode
+            // can try another.
+            const std::string m = dev_setting<std::string>("icon_size", "32");
+            g_icons.standin = m == "16" ? 16 : m == "64" ? 64 : 32;
             g_icons.max_slots = 32;  // 0.65.0: a full page and the 8 of the editor's ring
             g_icons.resend_sharp = [] { if (g_pages) g_pages->send_sharp(*g_mod); };
             if (g_pages) g_pages->extra_sharp = [](std::vector<icon_store::Store::SharpPage>& v) { g_icons.sharp_pages(v); };
@@ -2274,4 +2276,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.66.1", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.67.0", load)
