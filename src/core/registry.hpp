@@ -78,6 +78,12 @@ public:
     std::uint32_t presentation(Handle h) const;
     // Its name at its current level. Valid as long as the weapon is registered; "" for none.
     const std::string& name(Handle h) const;
+    // 0.63.0: the name with its level behind it ("Blaster V3"), for the game's menus. Just the name
+    // for a weapon with one level, at a level with a name of its own (that already tells them
+    // apart, as the game's do), or when the two would be longer than a name may be.
+    std::string name_with_level(Handle h) const;
+    // How many levels it has (1: it doesn't level up), 0 for no weapon.
+    std::uint32_t level_count(Handle h) const;
     // XP from the current level to the next: *into, *span (span 0 at the last level).
     void level_progress(Handle h, std::uint32_t* into, std::uint32_t* span) const;
     // Adds `amount` XP (saturating). Each level reached fills the ammo to the new cap.

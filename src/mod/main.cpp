@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.62.0";
+constexpr const char* kModVersion = "0.63.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -967,6 +967,39 @@ int32_t svc_info(uint32_t weapon, orw_weapon_info* out) {
     return ORW_OK;
 }
 
+// 0.63.0: for a mod that draws the game's menus its own way (Native+).
+int32_t svc_level_info(uint32_t weapon, orw_level_info* out) {
+    if (!g_registry.valid(weapon) || out == nullptr || out->size < sizeof(orw_level_info)) return ORW_E_INVALID;
+    out->level = g_registry.state(weapon)->level;
+    out->level_count = g_registry.level_count(weapon);
+    g_registry.level_progress(weapon, &out->xp_into, &out->xp_span);
+    return ORW_OK;
+}
+
+int32_t svc_menu_page(orw_menu_page* out) {
+    if (out == nullptr || out->size < sizeof(orw_menu_page)) return ORW_E_INVALID;
+    if (!g_pages || !g_verified) return ORW_E_UNAVAILABLE;
+    const std::uint32_t size = out->size;
+    *out = orw_menu_page{};
+    out->size = size;
+    std::lock_guard<std::mutex> g(g_pages->lock);
+    const auto& s = g_pages->snap;
+    out->screen = !s.weapons ? ORW_SCREEN_NONE : s.editor ? ORW_SCREEN_QUICK_SELECT : ORW_SCREEN_WEAPONS;
+    out->page = s.page2 ? 2u : 1u;
+    out->page_count = s.have_custom ? 2u : 1u;
+    for (int i = 0; s.page2 && i < ORW_PAGE_CELLS; ++i) out->weapon[i] = g_pages->cell[static_cast<std::size_t>(i)];
+    std::snprintf(out->prev_label, sizeof out->prev_label, "%s", s.prev.c_str());
+    std::snprintf(out->next_label, sizeof out->next_label, "%s", s.next.c_str());
+    return ORW_OK;
+}
+
+int32_t svc_claim_page_label(int32_t on) {
+    if (!g_pages) return ORW_E_UNAVAILABLE;
+    if (g_pages->label_claimed.exchange(on != 0) != (on != 0))
+        log(std::string("page line ") + (on ? "drawn by another mod" : "drawn here again"));
+    return ORW_OK;
+}
+
 int32_t svc_grant_and_equip(uint32_t weapon) {
     if (!g_registry.valid(weapon)) return ORW_E_INVALID;
     if (!g_verified) return ORW_E_UNAVAILABLE;
@@ -1092,6 +1125,9 @@ orw_service_v1 make_service() {
     s.slot_weapon = svc_slot_weapon;
     s.set_slot_weapon = svc_set_slot_weapon;
     s.claim_quick_select = svc_claim_quick_select;
+    s.level_info = svc_level_info;  // 0.63.0
+    s.menu_page = svc_menu_page;
+    s.claim_page_label = svc_claim_page_label;
     return s;
 }
 
@@ -1129,6 +1165,7 @@ void read_page_settings() {
     g_pages->editor_y = 0.0f;
     g_pages->probe_cells33 = false;
     g_pages->native = true;  // 0.35.0: page 2 drawn by the game
+    g_pages->name_levels = g_mod->setting<bool>("name_levels");  // 0.63.0
     g_pages->prev_keys.read(g_mod->setting<std::string>("page_prev_key"), "L2");  // 0.53.2
     g_pages->next_keys.read(g_mod->setting<std::string>("page_next_key"), "R2");
     g_wheel_name_x = 0.0f;
@@ -1259,6 +1296,10 @@ bool g_menu_sound_tried = false;
 // the bound weapon's name (e.g. Ultra Mini-Nuke) for any custom slot. The backend hides the game's
 // name over a custom slot (wheel_names) and the overlay writes the slot's own weapon's name.
 std::mutex g_wheel_lock;
+// 0.63.0: the name the wheel shows: with the level behind it (setting name_levels).
+std::string menu_name(orw::Handle h) {
+    return g_pages && !g_pages->name_levels ? g_registry.name(h) : g_registry.name_with_level(h);
+}
 std::string g_wheel_name;  // what the overlay writes now ("" none)
 std::string g_wheel_ammo;  // its ammo, "a/b" ("" none or endless)
 bool g_wheel_logged = false;
@@ -1531,7 +1572,7 @@ void tick_wheel_names() {
         log(b);
     }
     std::lock_guard<std::mutex> g(g_wheel_lock);
-    g_wheel_name = h != orw::kNoWeapon ? g_registry.name(h) : std::string();
+    g_wheel_name = h != orw::kNoWeapon ? menu_name(h) : std::string();
     g_wheel_ammo.clear();
     if (h != orw::kNoWeapon && g_registry.max_ammo(h) > 0)
         g_wheel_ammo = std::to_string(g_registry.state(h)->ammo) + "/" + std::to_string(g_registry.max_ammo(h));
@@ -2002,7 +2043,7 @@ void load(openrac::Mod& mod) {
             // 0.48.0: the wheel's name for a custom slot (row 33's name id, u16 at +0x48).
             if (g_wheel_native && g_wheel_text_h != orw::kNoWeapon && g_registry.valid(g_wheel_text_h) &&
                 id == static_cast<std::int16_t>(g_backend->proxy_row_u32(0x48) & 0xFFFF)) {
-                const std::int32_t at = s_vendor.slot_text(*g_mod, 3, g_registry.name(g_wheel_text_h));
+                const std::int32_t at = s_vendor.slot_text(*g_mod, 3, menu_name(g_wheel_text_h));
                 if (at != 0) return at;
             }
             const std::int32_t v = ok() ? s_vendor.text(*g_mod, g_registry, *g_backend, id, r) : r;
@@ -2135,4 +2176,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.62.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.63.0", load)
