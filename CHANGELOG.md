@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.67.0 (not released)
+
+- Sharper custom weapon icons. Their outline is kept at 32 by 32 in game memory, as the game's own are
+  (16 by 16 before), and OpenRAC gets a 256 by 256 picture to draw them from (128 by 128 before). This
+  takes 46,336 bytes of OpenRAC's 380 KB for mods (21,760 before). An icon is still only as detailed as
+  the picture its mod gives.
+- Developer mode: **Custom icon size** tries 16, 32 or 64. See docs/30.
+
 ## 0.66.2 (not released)
 
 - A weapon with a `vendor_planet` is sold once you have been on that planet or on any later one of the

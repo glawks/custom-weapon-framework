@@ -22,7 +22,7 @@ free on Endako, so a crowded level could have fewer slots.
 | Total | 21,760 (6% of the 380 KB) |
 
 The HUD pool is not touched any more. The slots are still 16 by 16 stand-ins that the port draws from
-the 128 by 128 picture; nothing changes in how icons look.
+the 128 by 128 picture (larger since 0.67.0, docs/30, as are the sizes below); nothing changes in how icons look.
 
 ## How it works
 

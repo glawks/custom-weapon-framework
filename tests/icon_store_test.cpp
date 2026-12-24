@@ -25,6 +25,8 @@ constexpr std::uint32_t kBlocks = 0xA0000, kBlocksSize = 0x5F000;
 
 std::vector<std::uint8_t> g_ram(0x2000000);
 std::uint32_t g_block = 0, g_block_size = 0;
+int g_side = 16;                          // the stand-ins' size under test
+std::uint32_t g_sizes = 0x04040000;       // and its texture entry's log2 sizes
 
 std::uint32_t tables_at() { return orw::rac2::ui().hud_tables; }
 std::uint32_t pool_at() { return orw::rac2::ui().hud_pool; }
@@ -123,7 +125,7 @@ struct World {
             }
             return size <= g_block_size ? g_block : 0;
         };
-        store.standin = 16;
+        store.standin = g_side;
         store.installed = [this](orw::Handle h, std::uint32_t k) { key[h] = k; };
         for (int i = 1; i <= weapons; ++i) {
             // A plain square whose opacity tells the weapons apart.
@@ -143,9 +145,9 @@ struct World {
         std::map<std::vector<std::uint8_t>, int> pictures;
         for (const auto& [h, k] : key) {
             Drawn d;
-            if (k == 0 || !find(k, &d) || d.sizes != 0x04040000) continue;
+            if (k == 0 || !find(k, &d) || d.sizes != g_sizes) continue;
             CHECK(store.handle_of_key(k) == h);
-            const std::vector<std::uint8_t> px(&g_ram[d.texels], &g_ram[d.texels] + 256);
+            const std::vector<std::uint8_t> px(&g_ram[d.texels], &g_ram[d.texels] + g_side * g_side);
             CHECK(std::any_of(px.begin(), px.end(), [](std::uint8_t v) { return v != 0; }));
             CHECK(std::any_of(&g_ram[d.palette], &g_ram[d.palette] + 1024, [](std::uint8_t v) { return v != 0; }));
             ++pictures[px];
@@ -269,12 +271,45 @@ void test_block_refused() {
     CHECK(w.shown() == 3 && w.stock_kept());
 }
 
+// The block refuses the bigger stand-ins (or there is none): 16 by 16, as many as fit.
+void test_smaller_when_no_room() {
+    for (const bool refuse_all : {false, true}) {
+        World w(12, true);
+        static bool none;
+        none = refuse_all;
+        w.api.guest_block = [](openrac_mod*, const char*, std::uint32_t size, std::uint32_t) -> openrac_gaddr {
+            if (none || size > 30000) return 0;
+            g_block = kBlocks;
+            g_block_size = size;
+            return g_block;
+        };
+        int sends = 0;
+        w.store.resend_sharp = [&] { ++sends; };
+        w.tick();
+        const std::uint32_t sizes = g_sizes;
+        const int side = g_side;
+        g_sizes = 0x04040000;
+        g_side = 16;
+        CHECK(w.store.standin == 16 && sends == 1 && w.shown() == 12 && w.stock_kept());
+        CHECK(in_block(rd<std::uint32_t>(tables_at() + 4)) == !refuse_all);
+        g_sizes = sizes;
+        g_side = side;
+    }
+}
+
 }  // namespace
 
 int main() {
-    test_block_holds_all();
-    test_swapping();
-    test_savestates();
+    for (const auto& [side, sizes] : {std::pair{16, 0x04040000u}, std::pair{32, 0x05050000u}, std::pair{64, 0x06060000u}}) {
+        g_side = side;
+        g_sizes = sizes;
+        test_block_holds_all();
+        test_swapping();
+        test_savestates();
+        if (side > 16) test_smaller_when_no_room();
+    }
+    g_side = 16;
+    g_sizes = 0x04040000;
     test_without_block();
     test_block_refused();
     if (g_failures == 0) std::printf("icon store tests: all passed\n");

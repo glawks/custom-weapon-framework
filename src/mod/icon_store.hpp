@@ -45,7 +45,7 @@ constexpr std::uint32_t kSpare = 512;        // left free in the HUD pool after 
 // program's own memory above them.
 inline bool game_address(std::uint32_t a) { return a >= 0xA0000 && a < 0x1FFFF00; }
 
-constexpr int kBig = 128;  // 0.42.0: the sharp picture's size (stand-in mode)
+constexpr int kBig = 256;  // 0.42.0: the sharp picture's size (stand-in mode); 128 before 0.67.0
 
 struct Icon {
     std::array<std::uint8_t, kPictureBytes> planes{};  // as the game reads it
@@ -195,14 +195,16 @@ struct Store {
     bool has(orw::Handle h) const { return h < have.size() && have[h]; }
 
     // 0.42.0 (milestone 4 probe, setting icon_standin): 0 = each icon its own 32 by 32 picture;
-    // 8, 16 or 32 = stand-ins of that size sharing one palette, drawn by the port from a 128 by 128
-    // picture (sharp_cells). Set before the first level load.
+    // 16, 32 or 64 = stand-ins of that size sharing one palette, drawn by the port from a kBig by
+    // kBig picture (sharp_cells). The port takes only the colours from that picture: the icon's
+    // shape (its opacity) is the stand-in's own, so its size sets how sharp the outline is. Set
+    // before the first level load.
     int standin = 0;
     // 0.43.0: the most stand-in slots a level gets (setting icon_slots; fewer when memory is short).
     int max_slots = 32;
     static constexpr std::uint32_t kSlotKey = 61600;  // slot s has key kSlotKey + s
 
-    // 0.43.1: the weapon whose icon a key shows now (0 none), and its 128 by 128 RGBA picture,
+    // 0.43.1: the weapon whose icon a key shows now (0 none), and its kBig by kBig RGBA picture,
     // for the framework's own overlay pages (the editor's page 2), which cannot read a stand-in.
     orw::Handle handle_of_key(std::uint32_t key) const {
         if (key >= kSlotKey && key - kSlotKey < slot_owner.size()) return slot_owner[key - kSlotKey];
@@ -258,7 +260,7 @@ struct Store {
     static constexpr std::size_t kSharpAll = 40;
     std::function<void()> resend_sharp;  // gives the port the pages again (menu_pages' send_sharp)
 
-    // The stand-ins' sharper pictures, one page per icon (S by S, scale 128 / S), for sharp_cells.
+    // The stand-ins' sharper pictures, one page per icon (S by S, scale kBig / S), for sharp_cells.
     // The data stays owned by the store.
     struct SharpPage { openrac_sharp_cell cell; int size, scale; };
     void sharp_pages(std::vector<SharpPage>& out) {
@@ -320,12 +322,13 @@ struct Store {
 
 private:
     // ---- 0.64.0: the block of game memory (guest_block), one for the whole run ----
-    // {header, shared palette, kBlockSlots textures of 16 by 16, our copy of the four tables}.
-    static constexpr std::uint32_t kBlockSlots = 32, kBlockTexture = 256;
-    static constexpr std::uint32_t kBlockPalette = 256, kBlockPictures = 1024 + kBlockTexture * kBlockSlots;
-    static constexpr std::uint32_t kBlockTables = kBlockPalette + kBlockPictures;
+    // {header, shared palette, kBlockSlots textures of standin by standin, our copy of the four tables}.
+    static constexpr std::uint32_t kBlockSlots = 32;
+    static constexpr std::uint32_t kBlockPalette = 256;
     static constexpr std::uint32_t kBlockTablesMax = 12288;  // the game's are about 4 KB, ours add 24 bytes a slot
-    static constexpr std::uint32_t kBlockBytes = kBlockTables + kBlockTablesMax;
+    std::uint32_t block_texture() const { return static_cast<std::uint32_t>(standin * standin); }
+    std::uint32_t block_tables() const { return kBlockPalette + 1024 + block_texture() * kBlockSlots; }
+    std::uint32_t block_bytes() const { return block_tables() + kBlockTablesMax; }
     // What the block holds, so a savestate that brings back other contents is seen: which run
     // painted it, how many slots its tables have, and each slot's weapon.
     struct BlockHeader {
@@ -364,13 +367,13 @@ private:
             if (slot_owner[s] != orw::kNoWeapon && installed) installed(slot_owner[s], 0);
         slot_owner.resize(slots, orw::kNoWeapon);
         block = at;
-        slot_bytes = kBlockTexture;
+        slot_bytes = block_texture();
         slot_loads = loads_now;
         slot_tex.resize(slots);
         const std::vector<std::uint8_t> pal = shared_palette();
         std::memcpy(mod.memory().pointer(at + kBlockPalette), pal.data(), pal.size());
         for (std::uint32_t s = 0; s < slots; ++s) {
-            slot_tex[s] = at + kBlockPalette + 1024 + kBlockTexture * s;
+            slot_tex[s] = at + kBlockPalette + 1024 + block_texture() * s;
             paint(mod, s);
             if (slot_owner[s] != orw::kNoWeapon && installed) installed(slot_owner[s], kSlotKey + s);
         }
@@ -378,14 +381,23 @@ private:
 
     // One tick with the block; false when there is none to use (the HUD pool is used then).
     bool tick_block(openrac::Mod& mod, std::uint32_t loads, bool playing, int level, const std::vector<orw::Handle>& order) {
-        if (standin != 16) return false;
+        if (standin < 16) return false;
         // Asked for each time: a savestate from another run may move it.
-        const std::uint32_t at = mod.guest_block("hud-icons", kBlockBytes);
+        std::uint32_t at = mod.guest_block("hud-icons", block_bytes());
+        if (at == 0 && standin > 16) {
+            // No mod memory, or not enough left: the smallest stand-ins, which the HUD pool has room for.
+            if (log) log("icons: no room for " + std::to_string(standin) + " by " + std::to_string(standin) + " stand-ins: 16 by 16");
+            standin = 16;
+            sharp_rgb.clear();
+            sharp_big.clear();
+            if (resend_sharp) resend_sharp();
+            at = mod.guest_block("hud-icons", block_bytes());
+        }
         if (at == 0) return false;
         const auto mem = mod.memory();
         const std::uint32_t hp = mod.relocate(orw::rac2::ui().hud_tables);
         const std::uint32_t elem = valid(hp) ? mem.read<std::uint32_t>(hp + 4) : 0;
-        if (elem == at + kBlockTables) {
+        if (elem == at + block_tables()) {
             // Our tables are the game's. Painted again after a level load that kept them, and when a
             // savestate brought back other slots than we remember.
             const BlockHeader now = mem.read<BlockHeader>(at), ours = header_now();
@@ -519,12 +531,12 @@ private:
         std::vector<orw::Handle> want;
         for (orw::Handle h : order)
             if (has(h) && std::find(want.begin(), want.end(), h) == want.end()) want.push_back(h);
-        // 0.42.0: stand-in mode (S = standin, 8/16/32): one palette shared by every icon and an S by S
+        // 0.42.0: stand-in mode (S = standin, 16/32/64): one palette shared by every icon and an S by S
         // texture each; the port draws the full picture over it (sharp_cells). Else each icon has
         // its own 256-colour palette and 32 by 32 texture.
         const std::uint32_t S = static_cast<std::uint32_t>(standin);
         const std::uint32_t tex_bytes = S ? std::max(16u, S * S) : 1024u;
-        const std::uint32_t log2s = S == 8 ? 3u : S == 16 ? 4u : 5u;
+        const std::uint32_t log2s = S == 8 ? 3u : S == 16 ? 4u : S == 64 ? 6u : 5u;
         const auto pals = [&](std::uint32_t k) { return S ? (k ? 1u : 0u) : k; };
         const auto pictures_bytes = [&](std::uint32_t k) { return 1024u * pals(k) + tex_bytes * k; };
         const auto tables_bytes = [&](std::uint32_t k) { return 8u * (n + k) + 4u * (p + k) + 8u * (t + k) + 8u * (c + pals(k)); };
@@ -560,7 +572,7 @@ private:
         const std::uint32_t pictures = lasting ? lasting + kBlockPalette : alloc(static_cast<int>(bytes), 0, 0, 0);
         if (!valid(pictures) || !valid(pictures + bytes)) return fail("hud_alloc_mem gave no block");
         const std::uint32_t texels = pictures + 1024u * kp;  // stand-in mode: after the shared palette
-        const std::uint32_t e = lasting ? lasting + kBlockTables : pictures + pictures_bytes(k), q = e + 8u * (n + k), a = q + 4u * (p + k), b0 = a + 8u * (t + k);
+        const std::uint32_t e = lasting ? lasting + block_tables() : pictures + pictures_bytes(k), q = e + 8u * (n + k), a = q + 4u * (p + k), b0 = a + 8u * (t + k);
         // Pictures: [palette][textures] in stand-in mode, [palette, texels] per icon otherwise.
         auto palette_at = [&](std::uint32_t j) { return S ? pictures : pictures + kPictureBytes * j; };
         auto texture_at = [&](std::uint32_t j) { return S ? texels + tex_bytes * j : pictures + kPictureBytes * j + 1024u; };
@@ -624,7 +636,7 @@ private:
         std::snprintf(b, sizeof b,
                       "icons for level %d (%s): %u %s for %zu weapons in %s, %u bytes at %x (pictures %u, tables %u: "
                       "%d icons, %d frames, %d palettes, %d textures); HUD pool free %lld -> %lld",
-                      level, S == 0 ? "full 32x32" : S == 8 ? "stand-ins 8x8" : S == 16 ? "stand-ins 16x16" : "stand-ins 32x32",
+                      level, S == 0 ? "full 32x32" : S == 16 ? "stand-ins 16x16" : S == 32 ? "stand-ins 32x32" : "stand-ins 64x64",
                       k, S ? "slots" : "pictures", want.size(), lasting ? "mod memory" : "the HUD pool", bytes, pictures, pictures_bytes(k), tables_bytes(k), n, p, c, t,
                       static_cast<long long>(free_before), static_cast<long long>(free_after));
         if (log) log(b);
