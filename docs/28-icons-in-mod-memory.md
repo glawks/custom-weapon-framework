@@ -1,8 +1,9 @@
 # 28. Icon slots in OpenRAC's mod memory (0.64.0)
 
 Status: works in the game (NTSC-U, 24 Dec 2026): 32 slots in mod memory on Maktar and, after travelling,
-on Endako, with the HUD pool unchanged on both (17,488 and 9,648 bytes free). Not tested yet: more than 32
-weapons, a savestate, PAL and v2.00.
+on Endako, with the HUD pool unchanged on both (17,488 and 9,648 bytes free). With 77 weapons (0.66.0) the
+Weapons screen turned through pages 2 to 5 with the 32 slots swapped for each. Not tested yet: a savestate,
+PAL and v2.00.
 
 ## What changed
 

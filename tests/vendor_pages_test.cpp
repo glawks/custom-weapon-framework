@@ -46,7 +46,7 @@ struct World {
     std::uint32_t v = orw::rac2::ui().vendor_state;
 
     // `sold` weapons for sale and `owned` ones whose ammo is sold.
-    World(int stock_entries, int sold, int owned) : stock(stock_entries) {
+    World(int stock_entries, int sold, int owned, std::int32_t planet = 0) : stock(stock_entries) {
         std::fill(g_ram.begin(), g_ram.end(), std::uint8_t{0});
         api.size = sizeof api;
         api.api_minor = 42;
@@ -62,6 +62,7 @@ struct World {
             d.max_ammo = 10;
             d.cooldown_seconds = 1.0f;
             d.price = 100 + i;
+            d.vendor_planet = planet;
             d.ammo_price = i <= owned ? 1 : 0;
             orw::Handle h = orw::kNoWeapon;
             CHECK(reg.register_weapon("orw-test", d, &h) == orw::Result::Ok);
@@ -263,6 +264,26 @@ void test_empty_stock() {
     CHECK(w.shop.page == 2 && w.count() == 3);
 }
 
+// A weapon with a planet is sold from that planet on: a later one visited counts, an earlier one not.
+void test_planets() {
+    const auto sold = [](std::int32_t planet, std::initializer_list<std::uint32_t> visited) {
+        World w(8, 1, 0, planet);
+        for (std::uint32_t level : visited) wr<std::uint8_t>(orw::rac2::ui().visited + level, 1);
+        w.open();
+        return w.shop.pages() == 2;
+    };
+    CHECK(sold(0, {}));
+    CHECK(!sold(4, {}));
+    CHECK(!sold(4, {0, 1, 2, 3}));
+    CHECK(sold(4, {4}));
+    CHECK(sold(4, {2, 19}));  // Barlow skipped
+    CHECK(sold(20, {20}));
+    CHECK(!sold(20, {19, 21}));
+    CHECK(!sold(4, {21, 26}));  // past the story's planets
+    CHECK(sold(22, {22}));
+    CHECK(!sold(22, {20, 23}));
+}
+
 }  // namespace
 
 int main() {
@@ -272,6 +293,7 @@ int main() {
     test_purchases();
     test_ammo();
     test_empty_stock();
+    test_planets();
     if (g_failures == 0) std::printf("vendor pages: all passed\n");
     return g_failures == 0 ? 0 : 1;
 }

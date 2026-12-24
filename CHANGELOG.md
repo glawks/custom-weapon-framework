@@ -8,6 +8,11 @@
   the picture its mod gives.
 - Developer mode: **Custom icon size** tries 16, 32 or 64. See docs/30.
 
+## 0.66.2 (not released)
+
+- A weapon with a `vendor_planet` is sold once you have been on that planet or on any later one of the
+  story. Before, only that planet counted, so a save that had skipped it never offered the weapon.
+
 ## 0.66.1 (not released)
 
 - A custom weapon bought at the vendor goes in hand when you leave, as the game's own do. When another
