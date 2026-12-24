@@ -451,6 +451,13 @@ struct Pages {
         return true;
     }
 
+    // 0.64.0: the weapons in the shown page's cells, for the icon slots; none off page 2.
+    void shown_weapons(Screen screen, std::vector<orw::Handle>& out) const {
+        if (!on || shown_on != screen) return;
+        for (const orw::Handle h : cell)
+            if (h != orw::kNoWeapon) out.push_back(h);
+    }
+
     // 0.35.0: the game's Item_Colors for item 33 on the Weapons screen (item_grid_menu_draw,
     // func_003478F0). The game has just put row 33's icon in the icon widget (inv +0x378) and
     // placed it on the cell, and set the XP bar (inv +0x1C8) from row 33; nothing of the cell is
@@ -682,13 +689,13 @@ struct Pages {
         int id = -1;
         const auto mem = mod.memory();
         const std::uint32_t hp = mod.relocate(orw::rac2::ui().hud_tables);
-        const std::uint32_t g = valid(hp) ? mem.read<std::uint32_t>(hp) : 0;
-        const std::uint32_t elem = valid(hp) ? mem.read<std::uint32_t>(hp + 4) : 0;
-        const std::uint32_t pairs = valid(hp) ? mem.read<std::uint32_t>(hp + 8) : 0;
-        const std::uint32_t pics = valid(hp) ? mem.read<std::uint32_t>(hp + 12) : 0;
-        const std::uint32_t cluts = valid(hp) ? mem.read<std::uint32_t>(hp + 16) : 0;
+        const std::uint32_t g = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp) : 0;
+        const std::uint32_t elem = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 4) : 0;
+        const std::uint32_t pairs = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 8) : 0;
+        const std::uint32_t pics = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 12) : 0;
+        const std::uint32_t cluts = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 16) : 0;
         std::string why = "tables not found";
-        if (valid(g) && valid(elem) && valid(pairs) && valid(pics) && valid(cluts)) {
+        if (icon_store::game_address(g) && icon_store::game_address(elem) && icon_store::game_address(pairs) && icon_store::game_address(pics) && icon_store::game_address(cluts)) {
             const int n = mem.read<std::uint16_t>(g);
             int pair = -1;
             for (int i = 0; i < n && i < 1024; ++i) {
@@ -710,7 +717,7 @@ struct Pages {
                 std::snprintf(b, sizeof b, "pixels %x format %x colours %x", pixels, format, colors);
                 why = b;
                 // 32 by 32, 8 bits a texel (format 0x05050000, as RACRL's own icon is stored).
-                if (valid(pixels) && valid(colors) && (format >> 16) == 0x0505u) {
+                if (icon_store::game_address(pixels) && icon_store::game_address(colors) && (format >> 16) == 0x0505u) {
                     std::vector<std::uint8_t> rgba(32 * 32 * 4);
                     for (int t = 0; t < 1024; ++t) {
                         int index = mem.read<std::uint8_t>(pixels + static_cast<std::uint32_t>(t));

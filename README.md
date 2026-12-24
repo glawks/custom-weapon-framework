@@ -51,7 +51,7 @@ it). Add to your manifest:
 ## Build
 
 One step: `build.cmd` on Windows, `./build.sh` on Linux or macOS. It fetches the pinned SDK
-(`sdk.lock`, SHA-256 checked), builds, runs the tests and leaves the installable zip in `dist/`.
+(`sdk.lock`, pinned by its commit; needs git), builds, runs the tests and leaves the installable zip in `dist/`.
 By hand:
 
 ```sh
@@ -59,7 +59,7 @@ python3 tools/fetch_sdk.py
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build
-python3 .sdk/openrac-mod-sdk-1.42.4/tools/package_mod.py build/package/orw_weapons -o dist
+python3 .sdk/openrac-mod-sdk-1.42.6/tools/package_mod.py build/package/orw_weapons -o dist
 ```
 
 Install the zip from `dist/` in the OpenRAC launcher's Mods tab.

@@ -10,6 +10,7 @@
 #include <openrac/mod.hpp>
 
 #include "backend/rac2/discs.hpp"
+#include "icon_store.hpp"  // game_address
 
 #include <cmath>
 #include <cstdint>
@@ -89,9 +90,10 @@ struct Check {
         {
             const std::uint32_t hp = mod.relocate(u.hud_tables);
             const std::uint32_t g = valid(hp) ? mem.read<std::uint32_t>(hp) : 0, elem = valid(hp) ? mem.read<std::uint32_t>(hp + 4) : 0;
+            const bool elem_ok = icon_store::game_address(elem);  // ours may be in the mods' memory (0.64.0)
             const int n = valid(g) ? mem.read<std::uint16_t>(g) : -1;
-            const int first = valid(elem) ? mem.read<std::uint16_t>(elem) : -1;
-            result("icon tables", valid(g) && valid(elem) && n >= 20 && n <= 400 && (first & 0xFF00) == 0xEA00,
+            const int first = elem_ok ? mem.read<std::uint16_t>(elem) : -1;
+            result("icon tables", valid(g) && elem_ok && n >= 20 && n <= 400 && (first & 0xFF00) == 0xEA00,
                    "header " + hex(g) + " count " + std::to_string(n) + ", first key " + hex(static_cast<std::uint32_t>(first)));
             const std::uint32_t pa = mod.relocate(u.hud_pool), pe = mod.relocate(u.hud_pool + 4);
             const std::uint32_t cur = valid(pa) ? mem.read<std::uint32_t>(pa) : 0, end = valid(pe) ? mem.read<std::uint32_t>(pe) : 0;

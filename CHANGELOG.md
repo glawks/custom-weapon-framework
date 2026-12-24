@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.64.0 (not released)
+
+- Custom weapon icons are kept in the memory OpenRAC now sets aside for mods (`guest_block`), so all
+  24 icon slots are there on every level, Endako too, and the level's own HUD memory is left alone.
+  On an OpenRAC without it, icons work as before.
+- With more than 24 custom weapons, the ones on the page being shown get their icons first.
+- Built with SDK 1.42.6, fetched with git: OpenRAC no longer publishes SDK zips.
+
 ## 0.63.1 (not released)
 
 - Fixed: page 2 showed the game's placeholder picture, no name and "Uses no ammo" for every custom

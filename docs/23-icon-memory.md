@@ -1,5 +1,7 @@
 # 23. Custom weapon icons: architecture and memory ownership
 
+0.64.0 moved the slots out of the HUD pool: see [28](28-icons-in-mod-memory.md).
+
 Status: milestone 1 (this document), milestones 2 and 3 being built (openrac-weapons 0.41.0,
 blaster-example 0.6.0). Milestones 4 to 6 wait until milestones 1 to 3 have passed in game.
 

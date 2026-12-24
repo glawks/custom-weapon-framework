@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.63.1";
+constexpr const char* kModVersion = "0.64.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -1675,9 +1675,13 @@ void on_tick() {
     // 0.43.0 (milestone 6): with stand-in slots, every tick (menus too): the vendor's shown entries
     // come right after quick select and the bound weapon.
     if (g_icons.installed && g_icons.count() > 0) {  // NTSC-U only (set up with the vendor)
+        // 0.64.0: with more weapons than slots, the page on screen comes first (in the editor after
+        // the ring, which shows with it).
         std::vector<orw::Handle> order;
+        if (g_pages) g_pages->shown_weapons(menu_pages::Pages::kWeapons, order);
         for (const std::string& id : g_backend->quick_ids(g_registry))
             if (!id.empty()) order.push_back(g_registry.find(id));
+        if (g_pages) g_pages->shown_weapons(menu_pages::Pages::kEditor, order);
         order.push_back(g_backend->bound());
         if (g_vendor_hooked && g_vendor_on) s_vendor.visible(*g_mod, order);
         for (orw::Handle h = 1; h <= g_registry.size(); ++h)
@@ -2176,4 +2180,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.63.1", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.64.0", load)
