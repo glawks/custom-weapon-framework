@@ -2,7 +2,7 @@
   "format": 2,
   "id": "custom-weapon-framework",
   "name": "Custom Weapon Framework",
-  "version": "0.65.0",
+  "version": "0.66.0",
   "author": "glawks",
   "description": "Lets other mods add their own weapons to Ratchet & Clank: Going Commando (NTSC-U v1.01, PAL, NTSC-U v2.00). Each custom weapon has its own ammo, XP, levels, icon, picture and save, and shows in quick select, the Weapons screen, the HUD and the vendor like a stock weapon; crates drop its ammo. Weapon mods register through the service custom-weapon-framework/registry. On its own it adds no weapons: turn on Developer mode for two test weapons.",
   "license": "GPL-3.0-or-later",
@@ -61,7 +61,7 @@
       "name": "Sell custom weapons and their ammo at vendors",
       "type": "bool",
       "default": true,
-      "description": "Custom weapons that have a price are sold in the vendor's own list, and their ammo once owned. Applies at the next start.",
+      "description": "Custom weapons that have a price are sold at the vendor, and their ammo once owned, on pages after the game's own list (L2/R2). Applies at the next start.",
       "multiplayer": "own"
     },
     {
@@ -76,14 +76,14 @@
       "name": "Previous page key (keyboard/mouse)",
       "type": "keybind",
       "default": "KeyC",
-      "description": "Keyboard/mouse only: the page before on the Weapons grid (Weapons screen and Quick Select editor), as L2 does on a pad."
+      "description": "Keyboard/mouse only: the page before on the Weapons grid (Weapons screen and Quick Select editor) and at the vendor, as L2 does on a pad."
     },
     {
       "key": "page_next_key",
       "name": "Next page key (keyboard/mouse)",
       "type": "keybind",
       "default": "KeyV",
-      "description": "Keyboard/mouse only: the next page on the Weapons grid, where the custom weapons are, as R2 does on a pad."
+      "description": "Keyboard/mouse only: the next page on the Weapons grid and at the vendor, where the custom weapons are, as R2 does on a pad."
     },
     {
       "key": "developer",
@@ -101,6 +101,15 @@
       "min": 0,
       "max": 72,
       "description": "Developer mode: this many numbered weapons, all owned, to try several pages of custom weapons. Use a save you don't mind changing. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "extra_test_weapons_for_sale",
+      "name": "Extra test weapons are for sale",
+      "type": "bool",
+      "default": false,
+      "description": "Developer mode: the extra test weapons are not owned but sold at the vendor, cheaply, to try its pages. Loading a save puts them all up for sale again. Applies at the next start.",
       "section": "Developer",
       "multiplayer": "own"
     },

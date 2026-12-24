@@ -17,7 +17,8 @@ on all three, on Windows. The other platform packages are built but not gameplay
   C/V on a keyboard), on the Weapons screen and in the Quick Select editor, drawn by the game with the weapon's own icon, name, ammo, XP bar and
   picture.
 - The game's HUD weapon box shows it in hand.
-- Sold in the vendor's own list (with its ammo once owned), from a planet the weapon mod chooses.
+- Sold at the vendor (with its ammo once owned), on pages after the game's own list (L2/R2, or the
+  page keys), from a planet the weapon mod chooses.
 - Ammo from crates, with about the same odds as each stock weapon, and a pickup message with its
   name.
 - Works with [Expanded Quick Select](https://github.com/glawks/expanded-quick-select) 2.1.1+
@@ -29,12 +30,13 @@ on all three, on Windows. The other platform packages are built but not gameplay
 |---|---|---|
 | Custom weapons in the game's HUD | on | The game's weapon box shows a custom weapon in hand. |
 | Custom weapons in quick select | on | A custom weapon put in hand from a menu takes the first empty quick select slot. |
-| Sell custom weapons and their ammo at vendors | on | Priced custom weapons, and their ammo, in the vendor's list. |
+| Sell custom weapons and their ammo at vendors | on | Priced custom weapons, and their ammo, on the vendor's pages after the first. |
 | Custom weapon ammo from crates | on | Crates can drop ammo for every owned custom weapon. |
-| Previous page key, Next page key (C, V) | | Keyboard/mouse: turns the pages of the Weapons grid. |
+| Previous page key, Next page key (C, V) | | Keyboard/mouse: turns the pages of the Weapons grid and the vendor. |
 | **Developer** section | | |
 | Developer mode | off | For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (pick any mod's weapon, put in hand, take away, refill, XP), and the settings below. |
 | Extra test weapons | 0 | Up to 72 numbered weapons, all owned, to try several weapon pages. |
+| Extra test weapons are for sale | off | Those weapons are sold at the vendor instead, to try its pages. |
 | Vendor preview size, turn X/Y/Z | | Live tuning of a weapon's vendor preview model, to find its `menu_model_*` values. |
 | Overlay HUD panel, Log the game's hits, Disc address check | off | Extra panel, log of the game's hits, read-only address check per disc. |
 

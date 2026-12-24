@@ -49,7 +49,7 @@ a check for "0x100000 and up" takes them for bad pointers.
 - **Sharp pictures.** The port takes 64 pages and 64 MB from a mod, all in one call. Up to 40 icons
   are given once; with more, the ones in the slots, given again before each swap. Of the weapon
   pictures (3 MB each) the last 12 shown are kept.
-- Still limited: the vendor's own list holds 64 entries in all, weapons and ammo.
+- The vendor's list held 64 entries in all, weapons and ammo; it has pages since 0.66.0 (docs/29).
 
 ## SDK
 

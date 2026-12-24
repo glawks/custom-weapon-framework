@@ -111,6 +111,7 @@ struct Disc {
         const char* fn_hud_alloc;       // func_0028B2B8 hud_alloc_mem
         const char* fn_euler_basis;     // func_002833F0 euler_rotation_basis
         const char* fn_text_by_id;      // func_00288FB8 GetLocalizedString
+        const char* fn_moby_sound;      // func_002E5CF8 PlayMobySound (sound, bank, moby)
     } ui;
 };
 
@@ -149,7 +150,7 @@ inline constexpr Disc kDiscs[] = {
       0x0028D900u,
       0x39590u, 0x3A388u, 0x36F28u,
       0x378u, 0x1C8u, 0x498u, 0x4FCu,
-      "func_002E5E58", "func_00336B98", "func_0028B2B8", "func_002833F0", "func_00288FB8"}},
+      "func_002E5E58", "func_00336B98", "func_0028B2B8", "func_002833F0", "func_00288FB8", "func_002E5CF8"}},
     // Europe v1.00
     {"pal", 1.0f / 50.0f,
      0x00189EA0u, 0x001A7418u, 0x001A7438u,
@@ -163,7 +164,7 @@ inline constexpr Disc kDiscs[] = {
       0x0028D680u,
       0x39620u, 0x3A570u, 0x36F28u,
       0x3C8u, 0x1C8u, 0x4E8u, 0x574u,
-      "func_002E6C28", "func_003388F0", "func_0028BC80", "func_00283CB0", "func_002898E8"}},
+      "func_002E6C28", "func_003388F0", "func_0028BC80", "func_00283CB0", "func_002898E8", "func_002E6AC8"}},
     // USA v2.00 (Greatest Hits)
     {"ntsc2", 1.0f / 60.0f,
      0x00189E20u, 0x001A7398u, 0x001A73B8u,
@@ -177,7 +178,7 @@ inline constexpr Disc kDiscs[] = {
       0x0028D8C0u,
       0x39620u, 0x3A4C0u, 0x36F28u,
       0x318u, 0x1C8u, 0x438u, 0x4C4u,
-      "func_002E6C90", "func_00337A40", "func_0028BCF8", "func_00283DA0", "func_002899F8"}},
+      "func_002E6C90", "func_00337A40", "func_0028BCF8", "func_00283DA0", "func_002899F8", "func_002E6B30"}},
 };
 
 // 0.46.0: the disc being played (set once at load by the mod; NTSC-U v1.01 until then), for the

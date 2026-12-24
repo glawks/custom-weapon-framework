@@ -69,6 +69,7 @@ struct Snapshot {
     int active = -1;           // page 2: the cell of the weapon in hand (or just picked)
     int highlight = 0;         // the highlighted cell's bright outline (overlay picture)
     bool native = false;       // 0.35.0: the game draws page 2's icons and XP bars itself
+    bool vendor = false;       // 0.66.0: the vendor is open instead; `page` and `pages` are its own
     bool native_lit = false;   // 0.36.0: and lights the active cell itself (33 in hand)
 };
 
@@ -83,6 +84,8 @@ struct Pages {
     enum Screen { kNone, kWeapons, kEditor };
     Screen shown_on = kNone;             // the screen page 2 is shown on
     bool editor_logged = false;
+    // 0.66.0: the vendor's page and page count while it is open (main.cpp), for the same page line.
+    std::function<bool(int*, int*)> vendor_page;
     std::function<void(int)> beep;  // the game's menu sound (main.cpp): 4 chosen, 5 refused
     int highlight = 0;  // 0 not made yet, -1 failed
     // 0.16.1: the cell icon's offset from the panel, measured: item_grid_menu_draw leaves the icon
@@ -903,6 +906,7 @@ struct Pages {
                 log(std::string("weapons screen: panel at ") + p + ", icon widget" + w + f);
             }
         }
+        if (!s.weapons && vendor_page) s.vendor = vendor_page(&s.page, &s.pages);
         if (s.weapons && on) s.highlight = highlight_image(mod);
         s.native = native && on && shown_on != kNone && screen == shown_on;
         s.native_lit = s.native && screen == kWeapons && native_active(backend) != orw::kNoWeapon;
@@ -933,7 +937,9 @@ struct Pages {
             std::lock_guard<std::mutex> g(lock);
             s = snap;
         }
-        if (!s.weapons || s.pages < 2 || o == nullptr) return;
+        if (s.pages < 2 || o == nullptr) return;
+        if (s.vendor) draw_page_line(o, s);  // label_claimed is about the pause menu's line
+        if (!s.weapons) return;
         if (!label_claimed.load()) draw_page_line(o, s);
         if (!s.page2) return;
         const bool images_ok = openrac::overlay_has_images(o);

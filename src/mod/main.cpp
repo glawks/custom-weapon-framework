@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.65.0";
+constexpr const char* kModVersion = "0.66.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -404,7 +404,11 @@ void register_test_weapons() {
 
 // 0.65.0: Developer mode's numbered weapons (setting extra_test_weapons), to see several pages of
 // custom weapons without that many mods: plain Lancer looks, owned while the setting is on.
+// 0.66.0: with extra_test_weapons_for_sale they start unowned instead (each time a save is loaded),
+// to be bought at the vendor.
 std::vector<orw::Handle> g_extra_weapons;
+bool g_extra_for_sale = false;
+bool g_extra_take_away = true;
 
 // A 32 by 32 picture of `number` (two digits), in one of six colours.
 std::vector<std::uint8_t> number_icon(int number) {
@@ -437,6 +441,8 @@ void register_extra_weapons(int count) {
         d.presentation = r2::ProxyBackend::look(30);
         d.max_ammo = d.starting_ammo = 100 + i;
         d.cooldown_seconds = 0.2f;
+        d.price = 10 * i;
+        d.ammo_price = 1;
         d.flags = orw::kFlagDryFire;
         orw::Handle h = orw::kNoWeapon;
         const orw::Result r = g_registry.register_weapon(kModId, d, &h);
@@ -1676,6 +1682,13 @@ void play_menu_sound(int sound) {
     if (g_menu_sound) g_menu_sound(sound, 0, 0);
 }
 
+// 0.66.0: the vendor's own sound as its cursor moves (decomp UpdateShopMenuInput).
+void play_vendor_move(std::uint32_t owner) {
+    using MobySound = int (*)(int, int, std::int32_t);
+    static const MobySound play = g_mod->function<MobySound>(r2::ui().fn_moby_sound);
+    if (play && owner != 0) play(1, 17, static_cast<std::int32_t>(owner));
+}
+
 void on_tick() {
     cap_unswap();  // 0.56.0: before anything reads row 33's cap
     slot_unswap();
@@ -1686,6 +1699,15 @@ void on_tick() {
         s_vendor.preview_turn[0] = static_cast<float>(dev_setting<double>("vendor_model_turn_x", 0.0));
         s_vendor.preview_turn[1] = static_cast<float>(dev_setting<double>("vendor_model_turn_y", 0.0));
         s_vendor.preview_turn[2] = static_cast<float>(dev_setting<double>("vendor_model_turn_z", 0.0));
+    }
+    if (g_vendor_hooked && g_vendor_on && g_backend && g_backend->ready()) {  // 0.66.0
+        int keys = 0;
+        int shown = 1, count = 1;
+        if (g_pages && s_vendor.page_shown(*g_mod, &shown, &count)) {
+            if (g_pages->prev_keys.pressed(*g_mod)) keys = -1;
+            if (g_pages->next_keys.pressed(*g_mod)) keys = 1;
+        }
+        s_vendor.turn_pages(*g_mod, keys);
     }
     // 0.27.0: row 33 shows the ammo of a custom ammo entry under the vendor's cursor, else its own.
     if (g_vendor_hooked && g_vendor_on && g_backend && g_backend->ready()) s_vendor.update(*g_mod, g_registry, *g_backend);
@@ -1717,9 +1739,13 @@ void on_tick() {
     // port writes what the mod set last (a restart read 152 bytes with no slots).
     const bool playing = g_mod->play_status().phase == OPENRAC_PLAY_PLAYING;
     g_backend->sync_quick_select(g_registry, playing);
-    if (playing)
-        for (const orw::Handle h : g_extra_weapons)  // 0.65.0: again after a save without them is loaded
-            if (!g_registry.state(h)->owned) g_registry.grant(h);
+    if (playing) {
+        for (const orw::Handle h : g_extra_weapons) {  // 0.65.0: again after a save without them is loaded
+            if (!g_extra_for_sale && !g_registry.state(h)->owned) g_registry.grant(h);
+            if (g_extra_for_sale && g_extra_take_away && !g_backend->in_hand(h)) g_registry.revoke(h);
+        }
+        g_extra_take_away = false;
+    }
     // 0.41.0 (docs/23): this level's custom icons, in one batch, most wanted first: the weapons
     // in quick select, the one bound, the owned ones, then the rest.
     // 0.43.0 (milestone 6): with stand-in slots, every tick (menus too): the vendor's shown entries
@@ -1752,6 +1778,7 @@ void on_tick() {
 void on_pad(int port, std::uint8_t* report, int size) {
     if (port != 0 || size < 12) return;
     const std::uint16_t buttons = static_cast<std::uint16_t>(report[0] | (report[1] << 8));
+    if (g_vendor_hooked) s_vendor.pad(buttons);
     if (g_pages) {
         const std::uint16_t given = g_pages->pad(*g_mod, buttons);
         report[0] = static_cast<std::uint8_t>(given & 0xFF);
@@ -1848,6 +1875,7 @@ std::vector<std::uint8_t> read_copy(std::uint64_t fp) {
 }
 
 void on_game_changed() {
+    g_extra_take_away = true;
     // A save was loaded or a new game started: its sidecar holds this mod's state for it.
     std::vector<std::uint8_t> data = g_mod->save_data();
     const std::uint64_t fp = save_fingerprint();
@@ -1911,6 +1939,9 @@ void load(openrac::Mod& mod) {
             if (it == g_pictures.end()) it = g_pictures.find({h, 0});
             return it == g_pictures.end() ? nullptr : &it->second;
         };
+        g_pages->vendor_page = [](int* page, int* pages) {
+            return g_vendor_hooked && g_vendor_on && s_vendor.page_shown(*g_mod, page, pages);
+        };
         g_pages->slot_text = [](int slot, const std::string& t) { return s_vendor.slot_text(*g_mod, slot, t); };
         // 0.34.0 probe, 0.44.0 native editor page 2: row 33's +0x00 (exists) set while the editor
         // shows page 2, put back after.
@@ -1941,6 +1972,7 @@ void load(openrac::Mod& mod) {
         log("developer mode: the test weapons, the developer menu tab and the Developer settings are on");
         register_test_weapons();
         register_extra_weapons(g_mod->setting<int>("extra_test_weapons"));
+        g_extra_for_sale = g_mod->setting<bool>("extra_test_weapons_for_sale");
     }
     g_registry.observe([](orw::Event e, orw::Handle h) {
         if (e != orw::Event::LevelUp) return;
@@ -2017,6 +2049,7 @@ void load(openrac::Mod& mod) {
     if (r2::ui_on(r2::kUiVendor)) {
         g_vendor_on = g_mod->setting<bool>("vendor_shop");
         g_vendor_hooked = true;
+        s_vendor.move_sound = play_vendor_move;
         // 0.30.0: a stock class's mesh middle, from the port's own .glb of it
         // (rac2 data: port/<version>/level_NN/mobys/moby_<class>.glb), found once per class.
         // 0.31.0: and its size (out[3], the box's diagonal).
@@ -2232,4 +2265,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.65.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.66.0", load)
