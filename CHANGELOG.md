@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.62.0 (not released)
+
+- Developer mode: with several weapon mods on, the Custom weapons tab can work on any of them. A new
+  row, **Picked weapon**, chooses which one is put in hand, taken away or given XP. Before, only the
+  first one registered could be.
+- "Refill every weapon" fills all owned custom weapons, not only the test weapons and that first one.
+- Each press of an "XP to the next level" row counts, also several while the menu is open. They were
+  taken as one press.
+
 ## 0.61.2 (not released)
 
 - The pickup message colours only the weapon's name, as the game's own do. The word "ammo" after it

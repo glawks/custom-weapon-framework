@@ -33,7 +33,7 @@ on all three, on Windows. The other platform packages are built but not gameplay
 | Custom weapon ammo from crates | on | Crates can drop ammo for every owned custom weapon. |
 | Page 1 key, Page 2 key (C, V) | | Keyboard/mouse: page 1 and 2 of the Weapons grid. |
 | **Developer** section | | |
-| Developer mode | off | For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (put in hand, give, take away, refill, XP), and the settings below. |
+| Developer mode | off | For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (pick any mod's weapon, put in hand, take away, refill, XP), and the settings below. |
 | Vendor preview size, turn X/Y/Z | | Live tuning of a weapon's vendor preview model, to find its `menu_model_*` values. |
 | Overlay HUD panel, Log the game's hits, Disc address check | off | Extra panel, log of the game's hits, read-only address check per disc. |
 

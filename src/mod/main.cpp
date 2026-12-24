@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.61.2";
+constexpr const char* kModVersion = "0.62.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -129,6 +129,7 @@ enum MenuAction : std::uint32_t {
     kMenuProbeHit,
     kMenuProbeKill,
     kMenuRevokeC,
+    kMenuPick,  // 0.62.0: which mod's weapon the "Picked weapon" rows are about
 };
 bool g_menu = false;
 bool g_menu_request = false;
@@ -138,7 +139,7 @@ float g_probe_damage = 0.0f;  // phase 4c-1: a hit to post this tick (0 none)
 int g_hits_logged = 0;
 orw::Handle g_menu_buy = orw::kNoWeapon;
 orw::Handle g_menu_revoke = orw::kNoWeapon;  // 0.24.0: to test buying at the vendor
-orw::Handle g_menu_xp = orw::kNoWeapon;
+std::vector<orw::Handle> g_menu_xp;  // one for each press: the menu pauses the game, so they come together
 std::uint64_t g_menu_shown_revision = ~0ull;
 std::uint64_t g_saved_revision = ~0ull;
 
@@ -544,11 +545,44 @@ void draw_hud(const openrac_overlay* o) {
     }
 }
 
+// 0.62.0: the weapons other mods registered, in the menu's order.
+std::vector<orw::Handle> others() {
+    std::vector<orw::Handle> list;
+    for (orw::Handle h : g_registry.sorted()) {
+        if (h != g_weapon_a && h != g_weapon_b) list.push_back(h);
+    }
+    return list;
+}
+
+// 0.62.0: keeps g_weapon_c, the weapon the "Picked weapon" rows act on, as the menu's choice has it.
+// The choice is filled once, when every mod has registered.
+void pick_weapon() {
+    static bool s_filled = false;
+    if (!g_registry.closed()) return;
+    const std::vector<orw::Handle> list = others();
+    if (list.empty()) return;
+    if (!s_filled) {
+        std::vector<const char*> names;
+        std::uint32_t index = 0;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            names.push_back(g_registry.def(list[i])->name.c_str());
+            if (list[i] == g_weapon_c) index = static_cast<std::uint32_t>(i);
+        }
+        g_mod->menu_choice(kMenuPick, names.data(), static_cast<std::uint32_t>(names.size()), index);
+        s_filled = true;
+    }
+    const int index = g_mod->menu_value(kMenuPick);
+    if (index < 0 || static_cast<std::size_t>(index) >= list.size() || list[index] == g_weapon_c) return;
+    g_weapon_c = list[index];
+    g_menu_shown_revision = ~0ull;  // its rows show the new one
+}
+
 // At the tick boundary: take the menu's presses, and refresh the rows that show state.
 void slot_unswap();  // 0.45.0, below
 void on_tick_boundary() {
     slot_unswap();  // 0.45.0: a ring/wheel slot's XP bar inputs never outlive the draw
     if (!g_menu) return;
+    pick_weapon();  // first: a row pressed after the choice is about the new one
     std::uint32_t action;
     while ((action = g_mod->take_developer_menu_action()) != 0) {
         switch (action) {
@@ -562,9 +596,9 @@ void on_tick_boundary() {
         case kMenuRevokeC: g_menu_revoke = g_weapon_c; break;
         case kMenuBuyA: g_menu_buy = g_weapon_a; break;
         case kMenuBuyB: g_menu_buy = g_weapon_b; break;
-        case kMenuXpA: g_menu_xp = g_weapon_a; break;
-        case kMenuXpB: g_menu_xp = g_weapon_b; break;
-        case kMenuXpC: g_menu_xp = g_weapon_c; break;
+        case kMenuXpA: g_menu_xp.push_back(g_weapon_a); break;
+        case kMenuXpB: g_menu_xp.push_back(g_weapon_b); break;
+        case kMenuXpC: g_menu_xp.push_back(g_weapon_c); break;
         case kMenuProbeHit: g_probe_damage = 1.0f; break;
         case kMenuProbeKill: g_probe_damage = 1000.0f; break;
         default: break;
@@ -575,10 +609,8 @@ void on_tick_boundary() {
     g_menu_shown_revision = shown;
     const orw::Handle active = g_registry.active();
     const char* hand = !g_verified ? "off on this disc"
-                       : active == g_weapon_a ? "Test Rifle"
-                       : active == g_weapon_b ? "Test Lobber"
-                       : (active != orw::kNoWeapon && active == g_weapon_c) ? g_registry.name(active).c_str()
-                                              : "none";
+                       : g_registry.valid(active) ? g_registry.name(active).c_str()
+                                                  : "none";
     g_mod->menu_look(kMenuInfoHand, OPENRAC_DEVELOPER_MENU_INFO, hand);
     g_mod->menu_look(kMenuInfoA, OPENRAC_DEVELOPER_MENU_INFO, ammo_text(g_weapon_a).c_str());
     g_mod->menu_look(kMenuInfoB, OPENRAC_DEVELOPER_MENU_INFO, ammo_text(g_weapon_b).c_str());
@@ -593,27 +625,28 @@ void on_tick_boundary() {
 
 void make_menu(openrac::Mod& mod) {
     static const openrac_developer_menu_item items[] = {
+        {"Picked weapon", nullptr, kMenuPick, "Other mods' weapons"},
         {"Test Rifle (Lancer look)", nullptr, kMenuA, "Put in hand"},
         {"Test Lobber (Gravity Bomb look)", nullptr, kMenuB, "Put in hand"},
-        {"Another mod's weapon (the RaC1 Blaster mod)", nullptr, kMenuC, "Put in hand"},
+        {"Picked weapon", nullptr, kMenuC, "Put in hand"},
         {"Give the hand back (wrench)", nullptr, kMenuRelease, "Put in hand"},
-        {"Refill both (free)", nullptr, kMenuRefill, "Ammo"},
+        {"Refill every weapon (free)", nullptr, kMenuRefill, "Ammo"},
         {"Take Test Rifle away (to buy it at a vendor)", nullptr, kMenuRevokeA, "Vendor (testing)"},
         {"Take Test Lobber away (to buy it at a vendor)", nullptr, kMenuRevokeB, "Vendor (testing)"},
-        {"Take another mod's weapon away (the Blaster)", nullptr, kMenuRevokeC, "Vendor (testing)"},
+        {"Take the picked weapon away", nullptr, kMenuRevokeC, "Vendor (testing)"},
         {"Buy Test Rifle ammo (10 bolts a round)", nullptr, kMenuBuyA, "Ammo"},
         {"Buy Test Lobber ammo (100 bolts a round)", nullptr, kMenuBuyB, "Ammo"},
         {"Test Rifle: XP to the next level", nullptr, kMenuXpA, "Experience (testing)"},
         {"Test Lobber: XP to the next level", nullptr, kMenuXpB, "Experience (testing)"},
-        {"Another mod's weapon: XP to the next level", nullptr, kMenuXpC, "Experience (testing)"},
+        {"Picked weapon: XP to the next level", nullptr, kMenuXpC, "Experience (testing)"},
         {"In hand", nullptr, kMenuInfoHand, "State"},
         {"Test Rifle ammo", nullptr, kMenuInfoA, "State"},
         {"Test Lobber ammo", nullptr, kMenuInfoB, "State"},
         {"Test Rifle level", nullptr, kMenuInfoLevelA, "State"},
         {"Test Lobber level", nullptr, kMenuInfoLevelB, "State"},
-        {"Another mod's weapon: ammo", nullptr, kMenuInfoC, "State"},
-        {"Another mod's weapon: level", nullptr, kMenuInfoLevelC, "State"},
-        {"Another mod's weapon: model", nullptr, kMenuInfoModel, "State"},
+        {"Picked weapon: ammo", nullptr, kMenuInfoC, "State"},
+        {"Picked weapon: level", nullptr, kMenuInfoLevelC, "State"},
+        {"Picked weapon: model", nullptr, kMenuInfoModel, "State"},
         {"Hit the nearest creature (1 damage) as the held weapon", nullptr, kMenuProbeHit, "Hit probe (phase 4c)"},
         {"Kill the nearest creature (1000 damage) as the held weapon", nullptr, kMenuProbeKill, "Hit probe (phase 4c)"},
     };
@@ -691,10 +724,10 @@ void read_menu_requests() {
     }
     if (g_menu_refill) {
         g_menu_refill = false;
-        for (orw::Handle h : {g_weapon_a, g_weapon_b, g_weapon_c}) {
+        for (orw::Handle h : g_registry.sorted()) {
             if (g_registry.valid(h) && g_registry.state(h)->owned) g_registry.set_ammo(h, g_registry.max_ammo(h));
         }
-        log("refilled the test weapons");
+        log("refilled every custom weapon");
     }
     if (g_menu_revoke != orw::kNoWeapon) {
         const orw::Handle h = g_menu_revoke;
@@ -719,9 +752,7 @@ void read_menu_requests() {
                 "), now " + ammo_text(h));
         }
     }
-    if (g_menu_xp != orw::kNoWeapon) {
-        const orw::Handle h = g_menu_xp;
-        g_menu_xp = orw::kNoWeapon;
+    for (const orw::Handle h : std::exchange(g_menu_xp, {})) {
         if (g_registry.valid(h)) {
             if (g_debug_grant && !g_registry.state(h)->owned) g_registry.grant(h);
             std::uint32_t into = 0, span = 0;
@@ -2104,4 +2135,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.61.2", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.62.0", load)
