@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -452,6 +453,8 @@ void test_model_validation() {
         CHECK(r.name(h) == d.name && r.name(h + 1).empty());
         CHECK(r.grant(h) == Result::Ok && r.add_xp(h, 10) == Result::Ok);
         CHECK(r.name(h) == "Second" && r.def(h)->name == d.name);
+        CHECK(r.name_with_level(h) == "Second");  // a level's own name needs no number
+        CHECK(r.level_count(h) == 2 && r.level_count(h + 1) == 0);
     }
     for (const std::string& bad : {std::string(41, 'x'), std::string("two\nlines")}) {
         d.level_name[1] = bad;
@@ -460,6 +463,27 @@ void test_model_validation() {
     d.level_name = {"", "", "Third"};
     CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
     d.level_name.clear();
+    {
+        Registry r;
+        Handle h = orw::kNoWeapon;
+        CHECK(r.register_weapon("orw-test", d, &h) == Result::Ok && r.grant(h) == Result::Ok);
+        CHECK(r.name_with_level(h) == d.name + " V1" && r.name_with_level(h + 1).empty());
+        CHECK(r.add_xp(h, 10) == Result::Ok && r.name_with_level(h) == d.name + " V2");
+        CHECK(r.name(h) == d.name);
+        // Too long for both: the name alone.
+        d.id = "orw-test/long";
+        const std::string name = std::exchange(d.name, std::string(38, 'x'));
+        Handle l = orw::kNoWeapon;
+        CHECK(r.register_weapon("orw-test", d, &l) == Result::Ok && r.name_with_level(l) == d.name);
+        // One level: no number.
+        d.id = "orw-test/one";
+        d.name = name;
+        const auto xp = std::exchange(d.level_xp, {});
+        const auto ammo = std::exchange(d.level_max_ammo, {});
+        CHECK(r.register_weapon("orw-test", d, &l) == Result::Ok && r.name_with_level(l) == name && r.level_count(l) == 1);
+        d.level_xp = xp;
+        d.level_max_ammo = ammo;
+    }
     d.level_xp.clear();
     d.model_scale = 0.0f;
     CHECK_EQ_R(Registry::validate("orw-test", d), Result::InvalidField);

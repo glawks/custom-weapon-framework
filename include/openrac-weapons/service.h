@@ -209,6 +209,30 @@ typedef struct orw_catalog_entry {
     int32_t in_hand;
 } orw_catalog_entry;
 
+/* Since 0.63.0: how far a weapon has levelled (level_info). */
+typedef struct orw_level_info {
+    uint32_t size;            /* set to sizeof(orw_level_info) before the call */
+    uint32_t level;           /* 1 the first */
+    uint32_t level_count;     /* 1: it doesn't level up */
+    uint32_t xp_into;         /* XP since this level was reached */
+    uint32_t xp_span;         /* XP from this level to the next; 0 at the last */
+} orw_level_info;
+
+/* Since 0.63.0: the page the framework shows on the pause menu's weapon grid (menu_page). */
+#define ORW_SCREEN_NONE 0u
+#define ORW_SCREEN_WEAPONS 1u        /* the Weapons screen */
+#define ORW_SCREEN_QUICK_SELECT 2u   /* the Quick Select editor */
+#define ORW_PAGE_CELLS 24
+typedef struct orw_menu_page {
+    uint32_t size;            /* set to sizeof(orw_menu_page) before the call */
+    uint32_t screen;          /* ORW_SCREEN_*: the grid screen open now */
+    uint32_t page;            /* 1: the game's own weapons; from 2: custom weapons */
+    uint32_t page_count;      /* 1 while no custom weapon can be shown */
+    uint32_t weapon[ORW_PAGE_CELLS]; /* the custom weapon in each cell, by row, 4 a row (0: none) */
+    char prev_label[16];      /* the button to the page before and to the next, as the player's */
+    char next_label[16];      /* device names them ("LT", "R2", "V") */
+} orw_menu_page;
+
 typedef struct orw_service_v1 {
     uint32_t size; /* sizeof(orw_service_v1) */
 
@@ -297,6 +321,16 @@ typedef struct orw_service_v1 {
      * custom fire weapon. `weapon` must be owned. ORW_E_INVALID for a bad weapon or hit,
      * ORW_E_UNAVAILABLE when the game refused the hit. */
     int32_t (*post_hit_ex)(uint32_t weapon, const orw_hit* hit);
+
+    /* Since 0.63.0 (check `size` first): for a mod that draws the game's menus its own way. */
+    /* The weapon's level, how many it has, and its XP towards the next. */
+    int32_t (*level_info)(uint32_t weapon, orw_level_info* out);
+    /* What the weapon grid shows now. While `page` is 2 or more the game draws its cells from the
+     * framework (every one is the catalog's `item`): nothing of page 1's belongs over them. */
+    int32_t (*menu_page)(orw_menu_page* out);
+    /* `on` nonzero: the caller shows the page and its buttons itself, so the framework stops
+     * drawing its "Page 1/2" line. 0 gives it back. Cheap: it may be called every tick. */
+    int32_t (*claim_page_label)(int32_t on);
 } orw_service_v1;
 
 #ifdef __cplusplus

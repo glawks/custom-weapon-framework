@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -69,6 +70,8 @@ struct Snapshot {
 
 struct Pages {
     std::mutex lock;
+    std::atomic<bool> label_claimed{false};  // 0.63.0: another mod draws the page line (service.h)
+    bool name_levels = true;                 // setting name_levels
     Snapshot snap;
     float off_x = 0.0f, off_y = 0.0f, size = 28.0f;  // settings page_icon_x/y/size: a nudge
     float text_x = 0.0f, text_y = 0.0f;              // settings page_text_x/y: name and ammo nudge
@@ -396,7 +399,7 @@ struct Pages {
         const bool name = shown_on == kWeapons ? id == static_cast<std::int16_t>(backend.proxy_row_u32(0x48) & 0xFFFF)
                                                : id == static_cast<std::int32_t>(backend.proxy_row_u32(0x08));
         if (!name) return got;
-        const std::int32_t at = slot_text(2, registry.name(cell[last_cursor]));
+        const std::int32_t at = slot_text(2, name_levels ? registry.name_with_level(cell[last_cursor]) : registry.name(cell[last_cursor]));
         return at != 0 ? at : got;
     }
     // 0.34.0 probe, 0.44.0 native editor: in the editor the grid (DrawItemGrid) calls Item_Colors
@@ -826,7 +829,8 @@ struct Pages {
                 for (int j = 0; j < kCells; ++j)
                     if (held != orw::kNoWeapon && cell[j] == held) s.active = j;
                 s.cursor = last_cursor;
-                if (last_cursor >= 0 && last_cursor < kCells && cell[last_cursor]) s.name = registry.name(cell[last_cursor]);
+                if (last_cursor >= 0 && last_cursor < kCells && cell[last_cursor])
+                    s.name = name_levels ? registry.name_with_level(cell[last_cursor]) : registry.name(cell[last_cursor]);
             }
             // Once a run: where the panel and the icon widget are, to place the overlay (5b run 2).
             if (!dumped && valid(pos) && screen == kWeapons) {
@@ -857,6 +861,15 @@ struct Pages {
         snap = s;
     }
 
+    // The page and the button to the other one, at the top.
+    static void draw_page_line(const openrac_overlay* o, const Snapshot& s) {
+        const std::string hint_text = s.page2 ? s.prev + "  < Page 2/2" : "Page 1/2 >  " + s.next;
+        const char* hint = hint_text.c_str();
+        const float th = 11.0f, tw = o->text_width(o->context, th, hint);
+        o->rect(o->context, 256.0f - tw / 2.0f - 6.0f, 18.0f, tw + 12.0f, th + 6.0f, 0x101820C0u);
+        o->text(o->context, 256.0f - tw / 2.0f, 21.0f, th, 0xFFFFFFFFu, hint);
+    }
+
     // The overlay (menus): page 2's icons, the page hint and the highlighted weapon's name.
     void draw(const openrac_overlay* o) {
         Snapshot s;
@@ -865,11 +878,7 @@ struct Pages {
             s = snap;
         }
         if (!s.weapons || !s.have_custom || o == nullptr) return;
-        const std::string hint_text = s.page2 ? s.prev + "  < Page 2/2" : "Page 1/2 >  " + s.next;
-        const char* hint = hint_text.c_str();
-        const float th = 11.0f, tw = o->text_width(o->context, th, hint);
-        o->rect(o->context, 256.0f - tw / 2.0f - 6.0f, 18.0f, tw + 12.0f, th + 6.0f, 0x101820C0u);
-        o->text(o->context, 256.0f - tw / 2.0f, 21.0f, th, 0xFFFFFFFFu, hint);
+        if (!label_claimed.load()) draw_page_line(o, s);
         if (!s.page2) return;
         const bool images_ok = openrac::overlay_has_images(o);
         // 0.21.0: the editor's grid is placed from its own panel; its nudge is on top (settings).

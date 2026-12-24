@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.63.0 (not released)
+
+- The game's menus write a custom weapon's level after its name ("Blaster V3"): the Weapons screen,
+  the Quick Select editor and the wheel. Weapons with one level, and levels with a `level_name`, show
+  the name alone. Setting **Weapon level in names**, on by default.
+- For mods that draw the menus their own way (Native+): `level_info` gives a weapon's level, how many
+  it has and its XP towards the next; `menu_page` gives the page shown, its page buttons and the
+  weapon in each cell; `claim_page_label` lets such a mod draw the "Page 1/2" line in its own place.
+
 ## 0.62.0 (not released)
 
 - Developer mode: with several weapon mods on, the Custom weapons tab can work on any of them. A new

@@ -288,6 +288,22 @@ const std::string& Registry::name(Handle h) const {
     return e ? e->def.name_at(e->state.level) : none;
 }
 
+std::uint32_t Registry::level_count(Handle h) const {
+    const Entry* e = entry(h);
+    return e ? 1 + static_cast<std::uint32_t>(e->def.level_xp.size()) : 0;
+}
+
+std::string Registry::name_with_level(Handle h) const {
+    const Entry* e = entry(h);
+    if (!e) return {};
+    const std::size_t level = e->state.level;
+    const std::string& shown = e->def.name_at(level);
+    const bool own = level >= 1 && level <= e->def.level_name.size() && !e->def.level_name[level - 1].empty();
+    if (own || e->def.level_xp.empty()) return shown;
+    const std::string both = shown + " V" + std::to_string(level);
+    return both.size() <= kMaxName ? both : shown;
+}
+
 std::uint32_t Registry::presentation(Handle h) const {
     const Entry* e = entry(h);
     if (!e) return 0;
