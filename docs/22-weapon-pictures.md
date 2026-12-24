@@ -71,3 +71,7 @@ should give their own. Test pictures from the user (the Blaster's lives in blast
   from a buffer still holding the game's picture and keeps it per stock picture index.
 - 0.39.2 PASSED (user, 18 Dec): own pictures with the frame's corners, in any order. 0.39.3 turns the picture probe off by default.
 - 0.40.0: setting test_lobber_planet (default 7, Siberius) gives the Test Lobber a vendor_planet to test the gate (user has visited Oozla, Maktar, Barlow, Notak). PASSED 19 Dec: the Lobber is only sold once Siberius is visited.
+- 0.63.1 (24 Dec, user's log): the game's 128-ish placeholder ("If only we had all the art we need")
+  tiled 2 by 2, no name, "Uses no ammo" on page 2: row 33 was the disc's own, as 33 was in hand with
+  nothing bound (save loaded with a custom weapon in hand, paused before the restore), and
+  `bind_for_menu` refused that state. It now fills the row for the page and puts it back after.

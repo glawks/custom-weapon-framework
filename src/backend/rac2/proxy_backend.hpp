@@ -173,7 +173,11 @@ public:
     Result assign_quick(Registry& registry, int slot, Handle h);
     // 0.52.7: with nothing bound, row 33 is unowned and the pause grids draw its cells empty: bind h
     // (as after a load) so page 2 shows. True if bound now.
+    // 0.63.1: with 33 in hand and nothing bound (a save loaded with a custom weapon in hand, paused
+    // before it was put back) or a switch under way, the row is only filled, and put back after.
     bool bind_for_menu(const Registry& registry, Handle h);
+    // The weapon on its way to the hand (a switch, or waiting to be put back after a level start).
+    Handle pending() const { return m_want != kNoWeapon ? m_want : m_restore; }
     // And unbound again when page 2 closes, unless it was equipped since (no quick select slot given).
     void unbind_menu();
     // 0.26.0 (vendor): the held class of h's look (the vendor's preview model), 0 when unknown;
@@ -329,6 +333,10 @@ private:
     // What the save hook took away from the proxy's bytes.
     bool m_saved_owned = false;
     bool m_menu_bound = false;  // 0.52.7: bound only for page 2
+    bool lend_row(const Registry& registry, Handle h);
+    std::vector<std::uint32_t> m_lent_row;  // 0.63.1: row 33 as it was before page 2 filled it (empty: not filled)
+    bool m_lent_owned = false;
+    std::uint32_t m_lent_loads = 0;
     std::int32_t m_saved_ammo = 0;
     int m_saved_hand_slot = 0;
     bool m_saved_last_held = false;

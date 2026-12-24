@@ -74,6 +74,7 @@ void ProxyBackend::prepare_row(const Registry& registry, Handle h) {
     const int from = look_row(look);
     m_engine.copy_table_row(from, kProxyId);
     m_menu_bound = false;  // 0.52.7: a real bind
+    m_lent_row.clear();
     m_engine.set_row_u32(kProxyId, record::kExists, 0);
     m_engine.set_row_u16(kProxyId, record::kNext, 0);
     m_engine.set_row_u16(kProxyId, record::kPrev, 0);
@@ -1076,14 +1077,44 @@ Handle ProxyBackend::wheel_names(const Registry& registry, bool open, int hover,
 bool ProxyBackend::bind_for_menu(const Registry& registry, Handle h) {
     if (!m_enabled || !registry.valid(h) || m_engine.level() < 0 || !m_engine.row_ready(kProxyId)) return false;
     if (m_bound != kNoWeapon) return true;
-    if (m_phase != Phase::Idle || m_engine.hand() == kProxyId) return false;
+    if (m_phase != Phase::Idle || m_engine.hand() == kProxyId) return lend_row(registry, h);
     prepare_row(registry, h);
     m_menu_bound = true;
     logf("%s bound so the pause menu's page 2 shows", registry.def(h)->id.c_str());
     return true;
 }
 
+// The row is filled but nothing is bound, so the switch or restore under way goes on as before. The
+// held class stays the row's own: it is what the game has in hand.
+bool ProxyBackend::lend_row(const Registry& registry, Handle h) {
+    if (!m_lent_row.empty()) return true;
+    std::vector<std::uint32_t> was(kRecordSize / 4);
+    for (std::size_t i = 0; i < was.size(); ++i)
+        was[i] = m_engine.row_u32(kProxyId, static_cast<std::uint32_t>(4 * i));
+    m_lent_owned = m_engine.owned(kProxyId);
+    m_lent_loads = m_engine.loads();
+    m_engine.copy_table_row(look_row(registry.presentation(h)), kProxyId);
+    m_engine.set_row_u32(kProxyId, record::kExists, was[record::kExists / 4]);
+    m_engine.set_row_u32(kProxyId, record::kClass, was[record::kClass / 4]);
+    m_engine.set_row_u16(kProxyId, record::kNext, 0);
+    m_engine.set_row_u16(kProxyId, record::kPrev, 0);
+    m_engine.set_owned(kProxyId, true);
+    m_lent_row = std::move(was);
+    logf("row %d filled for the pause menu's page 2 (hand %d, nothing bound yet)", kProxyId, m_engine.hand());
+    return true;
+}
+
 void ProxyBackend::unbind_menu() {
+    if (!m_lent_row.empty()) {
+        // A level load since has written the row again: nothing to put back.
+        if (m_engine.loads() == m_lent_loads && m_engine.level() >= 0) {
+            for (std::size_t i = 0; i < m_lent_row.size(); ++i)
+                m_engine.set_row_u32(kProxyId, static_cast<std::uint32_t>(4 * i), m_lent_row[i]);
+            m_engine.set_owned(kProxyId, m_lent_owned);
+        }
+        m_lent_row.clear();
+        return;
+    }
     if (!m_menu_bound) return;
     m_menu_bound = false;
     if (m_bound == kNoWeapon || m_phase != Phase::Idle || m_engine.hand() == kProxyId) return;

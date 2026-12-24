@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.63.1 (not released)
+
+- Fixed: page 2 showed the game's placeholder picture, no name and "Uses no ammo" for every custom
+  weapon when a save was loaded with a custom weapon in hand and the game was paused before the
+  framework had put it back. The weapons' own ammo was not affected. There since 0.52.7.
+
 ## 0.63.0 (not released)
 
 - The game's menus write a custom weapon's level after its name ("Blaster V3"): the Weapons screen,

@@ -156,6 +156,8 @@ public:
         return v;
     }
 
+    std::array<std::uint8_t, rac2::kRecordSize> row(int id) const { return m_rows[id]; }
+
     int m_hand = 10;
     std::array<std::int32_t, 64> m_ammo{};
     std::array<std::int32_t, 64> m_xp{};
@@ -442,6 +444,48 @@ void test_level_start_puts_the_weapon_back() {
     CHECK(f.game.hand() == kProxy);
     CHECK(f.reg.active() == f.a);
     CHECK(f.game.ammo(kProxy) == 119);
+}
+
+// 0.63.1: a save loaded with 33 in hand, paused before the weapon is put back: page 2 needs a filled
+// row, and the restore must go on as if the page had never been open.
+void test_menu_page_with_an_unbound_proxy_in_hand() {
+    Fixture f;
+    f.game.m_hand = kProxy;
+    f.tick();
+    CHECK(f.backend.bound() == kNoWeapon);
+    const auto before = f.game.row(kProxy);
+    CHECK(f.backend.bind_for_menu(f.reg, f.a));
+    CHECK(f.game.u16(kProxy, rec::kAmmoMax) == 200);  // the Lancer's row, so its picture, name and ammo words
+    CHECK(f.game.u32(kProxy, rec::kClass) == 2076);   // still what is in hand
+    CHECK(f.game.owned(kProxy));
+    CHECK(f.backend.bound() == kNoWeapon);
+    f.tick(3);
+    CHECK(f.game.u16(kProxy, rec::kAmmoMax) == 200);
+    f.backend.unbind_menu();
+    CHECK(f.game.row(kProxy) == before);
+    CHECK(!f.game.owned(kProxy));
+    // Mid-switch: the page opens and closes while the wrench step waits, and the switch still works.
+    f.game.m_refuse_equip = true;
+    CHECK(f.backend.request_hand(f.reg, f.b) == Result::Ok);
+    CHECK(f.backend.pending() == f.b);
+    CHECK(f.backend.bind_for_menu(f.reg, f.a));
+    CHECK(f.game.u16(kProxy, rec::kAmmoMax) == 200);
+    f.tick(2);
+    f.game.m_refuse_equip = false;
+    f.tick(30);
+    CHECK(f.reg.active() == f.b && f.backend.bound() == f.b);
+    CHECK(f.game.u32(kProxy, rec::kClass) == 3299);
+    f.backend.unbind_menu();  // bound for real since: nothing is put back
+    CHECK(f.game.u32(kProxy, rec::kClass) == 3299);
+    // A level load while the page is open: the new level's row is left alone.
+    Fixture g;
+    g.game.m_hand = kProxy;
+    g.tick();
+    CHECK(g.backend.bind_for_menu(g.reg, g.a));
+    g.game.load_level(1);
+    const auto fresh = g.game.row(kProxy);
+    g.backend.unbind_menu();
+    CHECK(g.game.row(kProxy) == fresh);
 }
 
 void test_flight_through_the_ship_level() {
@@ -1181,6 +1225,7 @@ int main() {
     test_ammo_and_cooldown_are_per_weapon();
     test_other_ammo_untouched();
     test_level_start_puts_the_weapon_back();
+    test_menu_page_with_an_unbound_proxy_in_hand();
     test_flight_through_the_ship_level();
     test_game_puts_the_proxy_back();
     test_adopting_an_empty_weapon_logs_once();

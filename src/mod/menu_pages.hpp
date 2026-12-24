@@ -383,8 +383,9 @@ struct Pages {
     // (then the game lights none of page 2 and the overlay draws the outline).
     orw::Handle native_active(const orw::rac2::ProxyBackend& backend) const {
         const orw::Handle held = backend.in_hand();
-        if (held == orw::kNoWeapon) return orw::kNoWeapon;
-        return pick != orw::kNoWeapon ? pick : held;
+        if (held == orw::kNoWeapon && backend.hand_item() != 33) return orw::kNoWeapon;
+        if (pick != orw::kNoWeapon) return pick;
+        return held != orw::kNoWeapon ? held : backend.pending();  // 0.63.1: 33 in hand, not bound yet
     }
     // Uses-ammo word for h: the look's, or 0 for a weapon without ammo.
     std::uint32_t uses_ammo_word(const orw::Registry& registry, orw::Handle h) const {
@@ -569,7 +570,7 @@ struct Pages {
                 }
             }
         }
-        if (active != orw::kNoWeapon && h != active) {
+        if ((active != orw::kNoWeapon || backend.hand_item() == 33) && h != active) {
             const bool red = ammo == 0 && (uses & 0xFFFF) != 0;
             const int x = stand_in(mod, backend);
             const std::uint32_t at = grid + static_cast<std::uint32_t>(j * kCellSize) + 6;
