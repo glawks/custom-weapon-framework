@@ -6,7 +6,7 @@ disc; claims are from source unless marked otherwise.
 | Source | Revision | Used for |
 |---|---|---|
 | OpenRAC/OpenRAC `sdk/`, `port/game/rac2*` | `74ba0b196` (master) | SDK API, RaC2 hook points, the port's own RaC2 weapon code, per-release address maps |
-| OpenRAC mod SDK release | `1.42.4` (`sdk.lock`, SHA-256 checked) | the SDK this repo builds against, the same one openrac-mods pins |
+| OpenRAC mod SDK release | `1.42.6` (`sdk.lock`, pinned by its commit; needs git) | the SDK this repo builds against, the same one openrac-mods pins |
 | OpenRAC/rac2-decomp | `c1fb0816` (the commit OpenRAC pins in `games/rac2/game.json`) | game code of all three releases |
 | OpenRAC/openrac-mods | master | native mod conventions for RaC2 (ammo-max, difficulty-mod) |
 | Earlier docs | [investigation](https://claude.ai/artifact/DT9LacFa59NjDvuSuYV9w6), [framework design](https://claude.ai/artifact/6kEWn6okuadwBVnJmnSR1z) | starting point, re-verified below |

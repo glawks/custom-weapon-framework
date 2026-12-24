@@ -2,7 +2,7 @@
   "format": 2,
   "id": "custom-weapon-framework",
   "name": "Custom Weapon Framework",
-  "version": "0.63.1",
+  "version": "0.65.0",
   "author": "glawks",
   "description": "Lets other mods add their own weapons to Ratchet & Clank: Going Commando (NTSC-U v1.01, PAL, NTSC-U v2.00). Each custom weapon has its own ammo, XP, levels, icon, picture and save, and shows in quick select, the Weapons screen, the HUD and the vendor like a stock weapon; crates drop its ammo. Weapon mods register through the service custom-weapon-framework/registry. On its own it adds no weapons: turn on Developer mode for two test weapons.",
   "license": "GPL-3.0-or-later",
@@ -73,17 +73,17 @@
     },
     {
       "key": "page_prev_key",
-      "name": "Page 1 key (keyboard/mouse)",
+      "name": "Previous page key (keyboard/mouse)",
       "type": "keybind",
       "default": "KeyC",
-      "description": "Keyboard/mouse only: shows page 1 of the Weapons grid (Weapons screen and Quick Select editor), as L2 does on a pad."
+      "description": "Keyboard/mouse only: the page before on the Weapons grid (Weapons screen and Quick Select editor), as L2 does on a pad."
     },
     {
       "key": "page_next_key",
-      "name": "Page 2 key (keyboard/mouse)",
+      "name": "Next page key (keyboard/mouse)",
       "type": "keybind",
       "default": "KeyV",
-      "description": "Keyboard/mouse only: shows page 2 (custom weapons) of the Weapons grid, as R2 does on a pad."
+      "description": "Keyboard/mouse only: the next page on the Weapons grid, where the custom weapons are, as R2 does on a pad."
     },
     {
       "key": "developer",
@@ -92,6 +92,17 @@
       "default": false,
       "description": "For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (put in hand, give, take away, refill, XP), and the settings below. Applies at the next start.",
       "section": "Developer"
+    },
+    {
+      "key": "extra_test_weapons",
+      "name": "Extra test weapons",
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 72,
+      "description": "Developer mode: this many numbered weapons, all owned, to try several pages of custom weapons. Use a save you don't mind changing. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
     },
     {
       "key": "vendor_model_scale",

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.65.0 (not released)
+
+- The Weapons screen and the Quick Select editor have as many pages as the owned custom weapons need,
+  24 a page: up to 24 weapons give one page after the game's own, up to 48 two, and so on. L2/R2 (or
+  the page keys) turn them one at a time. Before, weapons past the 24th could not be reached there.
+- 32 icon slots, so a full page and the 8 quick select slots all show their own icons in the editor.
+- With more than 12 weapon pictures looked at, or more than 40 weapons with icons, pictures and icons
+  stay sharp: the framework gives OpenRAC those in use instead of running into its limit.
+- Developer mode: **Extra test weapons** adds up to 72 numbered weapons to try the pages with.
+
+## 0.64.0 (not released)
+
+- Custom weapon icons are kept in the memory OpenRAC now sets aside for mods (`guest_block`), so all
+  24 icon slots are there on every level, Endako too, and the level's own HUD memory is left alone.
+  On an OpenRAC without it, icons work as before.
+- With more than 24 custom weapons, the ones on the page being shown get their icons first.
+- Built with SDK 1.42.6, fetched with git: OpenRAC no longer publishes SDK zips.
+
 ## 0.63.1 (not released)
 
 - Fixed: page 2 showed the game's placeholder picture, no name and "Uses no ammo" for every custom

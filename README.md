@@ -13,8 +13,8 @@ on all three, on Windows. The other platform packages are built but not gameplay
 
 - Its own ammo, XP and upgrade levels, saved per save slot (the game's save is not changed).
 - Kill XP goes to the custom weapon, not to the stock weapon whose look it borrows.
-- A place in Quick Select, and a second page (L2/R2, or C/V on a keyboard) on the Weapons screen and
-  in the Quick Select editor, drawn by the game with the weapon's own icon, name, ammo, XP bar and
+- A place in Quick Select, and as many pages as the owned custom weapons need, 24 a page (L2/R2, or
+  C/V on a keyboard), on the Weapons screen and in the Quick Select editor, drawn by the game with the weapon's own icon, name, ammo, XP bar and
   picture.
 - The game's HUD weapon box shows it in hand.
 - Sold in the vendor's own list (with its ammo once owned), from a planet the weapon mod chooses.
@@ -31,9 +31,10 @@ on all three, on Windows. The other platform packages are built but not gameplay
 | Custom weapons in quick select | on | A custom weapon put in hand from a menu takes the first empty quick select slot. |
 | Sell custom weapons and their ammo at vendors | on | Priced custom weapons, and their ammo, in the vendor's list. |
 | Custom weapon ammo from crates | on | Crates can drop ammo for every owned custom weapon. |
-| Page 1 key, Page 2 key (C, V) | | Keyboard/mouse: page 1 and 2 of the Weapons grid. |
+| Previous page key, Next page key (C, V) | | Keyboard/mouse: turns the pages of the Weapons grid. |
 | **Developer** section | | |
 | Developer mode | off | For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (pick any mod's weapon, put in hand, take away, refill, XP), and the settings below. |
+| Extra test weapons | 0 | Up to 72 numbered weapons, all owned, to try several weapon pages. |
 | Vendor preview size, turn X/Y/Z | | Live tuning of a weapon's vendor preview model, to find its `menu_model_*` values. |
 | Overlay HUD panel, Log the game's hits, Disc address check | off | Extra panel, log of the game's hits, read-only address check per disc. |
 
@@ -51,7 +52,7 @@ it). Add to your manifest:
 ## Build
 
 One step: `build.cmd` on Windows, `./build.sh` on Linux or macOS. It fetches the pinned SDK
-(`sdk.lock`, SHA-256 checked), builds, runs the tests and leaves the installable zip in `dist/`.
+(`sdk.lock`, pinned by its commit; needs git), builds, runs the tests and leaves the installable zip in `dist/`.
 By hand:
 
 ```sh
@@ -59,7 +60,7 @@ python3 tools/fetch_sdk.py
 cmake -S . -B build -G Ninja
 cmake --build build
 ctest --test-dir build
-python3 .sdk/openrac-mod-sdk-1.42.4/tools/package_mod.py build/package/orw_weapons -o dist
+python3 .sdk/openrac-mod-sdk-1.42.6/tools/package_mod.py build/package/orw_weapons -o dist
 ```
 
 Install the zip from `dist/` in the OpenRAC launcher's Mods tab.

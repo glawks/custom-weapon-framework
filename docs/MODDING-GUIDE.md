@@ -152,7 +152,7 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 - `count()` and `describe(weapon, &entry)` list every registered weapon (id, name, icon, owned, in hand, and the game item it shows as). These are for mods that show weapons rather than add them, such as a weapon wheel. Remember that every custom weapon shows as the same game item (33), so a wheel must not treat that item as a stock weapon.
 - Since 0.53.0, `slot_weapon`, `set_slot_weapon` and `claim_quick_select` are for a wheel that shows more pages by swapping items into the game's 8 quick select slots (as EQS does). Each time it writes a page, it tells the framework which custom weapon each slot stands for. See docs/25.
 
-- Since 0.63.0, `level_info`, `menu_page` and `claim_page_label` are for a mod that draws the pause menu its own way (as Native+ does): a weapon's level and XP progress, which page of the weapon grid shows and what is in its cells, and drawing the "Page 1/2" line in its own place. On page 2 every cell holds the same game item, and the framework gives each its own icon, colours and XP bar while the game draws it, so don't draw page 1's icons there.
+- Since 0.63.0, `level_info`, `menu_page` and `claim_page_label` are for a mod that draws the pause menu its own way (as Native+ does): a weapon's level and XP progress, which page of the weapon grid shows and what is in its cells, and drawing the "Page 1/2" line in its own place. There are as many pages as the owned custom weapons need, 24 a page (since 0.65.0; one before), so use `page_count`. On page 2 and later every cell holds the same game item, and the framework gives each its own icon, colours and XP bar while the game draws it, so don't draw page 1's icons there.
 
 ## 7. Selling it at the vendor
 
@@ -166,7 +166,7 @@ Set `menu_picture` (since 0.39.0) to a PNG in your mod's folder, for example `"a
 
 ## 9. Its icon
 
-Set `icon_picture` (since 0.41.0) to a PNG in your mod's folder, or call `set_icon_pixels(weapon, rgba, width, height)` with pixels you already have. Any size: the framework fits it into the game's 32 by 32 icon (kept in shape, the rest see-through) and makes it 256 colours. The framework owns the game's icon tables: after each level load it puts every custom weapon's icon in, in one batch, and shows it in the quick select wheel, the HUD and the menus. Your mod must not write the icon tables itself. On a level whose HUD memory is nearly full not every icon fits; the ones that don't show their look's icon there (weapons in quick select come first). See docs/23 for the memory figures.
+Set `icon_picture` (since 0.41.0) to a PNG in your mod's folder, or call `set_icon_pixels(weapon, rgba, width, height)` with pixels you already have. Any size: the framework fits it into the game's 32 by 32 icon (kept in shape, the rest see-through) and makes it 256 colours. The framework owns the game's icon tables: after each level load it puts every custom weapon's icon in, in one batch, and shows it in the quick select wheel, the HUD and the menus. Your mod must not write the icon tables itself. At most 32 custom icons show at once (a full page and the 8 quick select slots); with more weapons, the ones on screen come first and the rest show their look's icon. On an OpenRAC without `guest_block` (interface 1.43), a level whose HUD memory is nearly full may fit fewer. See docs/28.
 
 ## 10. Ammo from crates
 

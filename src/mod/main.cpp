@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.63.1";
+constexpr const char* kModVersion = "0.65.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -400,6 +400,53 @@ void register_test_weapons() {
     // 0.41.0: and their icons (assets/icons), so several custom icons are shown at once.
     if (g_weapon_a != orw::kNoWeapon) load_icon(g_weapon_a, kModId, "assets/icons/test-rifle.png");
     if (g_weapon_b != orw::kNoWeapon) load_icon(g_weapon_b, kModId, "assets/icons/test-lobber.png");
+}
+
+// 0.65.0: Developer mode's numbered weapons (setting extra_test_weapons), to see several pages of
+// custom weapons without that many mods: plain Lancer looks, owned while the setting is on.
+std::vector<orw::Handle> g_extra_weapons;
+
+// A 32 by 32 picture of `number` (two digits), in one of six colours.
+std::vector<std::uint8_t> number_icon(int number) {
+    static constexpr std::uint16_t kDigit[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+    static constexpr std::uint32_t kColour[6] = {0x4FC3F7, 0x66E07A, 0xFFD54F, 0xFF9A3C, 0xFF7AD9, 0xC07BFF};
+    std::vector<std::uint8_t> px(32 * 32 * 4, 0);
+    const std::uint32_t c = kColour[number % 6];
+    for (int d = 0; d < 2; ++d) {
+        const std::uint16_t bits = kDigit[d == 0 ? number / 10 % 10 : number % 10];  // 3 by 5, top left first
+        for (int y = 0; y < 20; ++y)
+            for (int x = 0; x < 12; ++x) {
+                if (((bits >> (14 - (y / 4 * 3 + x / 4))) & 1) == 0) continue;
+                std::uint8_t* t = &px[static_cast<std::size_t>(((y + 6) * 32 + x + 3 + d * 14) * 4)];
+                t[0] = static_cast<std::uint8_t>(c >> 16);
+                t[1] = static_cast<std::uint8_t>(c >> 8);
+                t[2] = static_cast<std::uint8_t>(c);
+                t[3] = 255;
+            }
+    }
+    return px;
+}
+
+void register_extra_weapons(int count) {
+    for (int i = 1; i <= std::min(count, 72); ++i) {
+        const std::string number = (i < 10 ? "0" : "") + std::to_string(i);
+        orw::WeaponDef d;
+        d.id = std::string(kModId) + "/extra-" + number;
+        d.name = "Test " + number;
+        d.description = "Developer mode: a numbered weapon, to fill the weapon pages.";
+        d.presentation = r2::ProxyBackend::look(30);
+        d.max_ammo = d.starting_ammo = 100 + i;
+        d.cooldown_seconds = 0.2f;
+        d.flags = orw::kFlagDryFire;
+        orw::Handle h = orw::kNoWeapon;
+        const orw::Result r = g_registry.register_weapon(kModId, d, &h);
+        if (r != orw::Result::Ok) {
+            log("register " + d.id + ": " + orw::to_string(r));
+            continue;
+        }
+        g_extra_weapons.push_back(h);
+        set_icon_rgba(h, number_icon(i).data(), 32, 32);
+    }
 }
 
 // Saves the registry into the mod's save sidecar when anything in it changed.
@@ -985,8 +1032,8 @@ int32_t svc_menu_page(orw_menu_page* out) {
     std::lock_guard<std::mutex> g(g_pages->lock);
     const auto& s = g_pages->snap;
     out->screen = !s.weapons ? ORW_SCREEN_NONE : s.editor ? ORW_SCREEN_QUICK_SELECT : ORW_SCREEN_WEAPONS;
-    out->page = s.page2 ? 2u : 1u;
-    out->page_count = s.have_custom ? 2u : 1u;
+    out->page = static_cast<std::uint32_t>(s.page);
+    out->page_count = static_cast<std::uint32_t>(s.pages);
     for (int i = 0; s.page2 && i < ORW_PAGE_CELLS; ++i) out->weapon[i] = g_pages->cell[static_cast<std::size_t>(i)];
     std::snprintf(out->prev_label, sizeof out->prev_label, "%s", s.prev.c_str());
     std::snprintf(out->next_label, sizeof out->next_label, "%s", s.next.c_str());
@@ -1670,14 +1717,21 @@ void on_tick() {
     // port writes what the mod set last (a restart read 152 bytes with no slots).
     const bool playing = g_mod->play_status().phase == OPENRAC_PLAY_PLAYING;
     g_backend->sync_quick_select(g_registry, playing);
+    if (playing)
+        for (const orw::Handle h : g_extra_weapons)  // 0.65.0: again after a save without them is loaded
+            if (!g_registry.state(h)->owned) g_registry.grant(h);
     // 0.41.0 (docs/23): this level's custom icons, in one batch, most wanted first: the weapons
     // in quick select, the one bound, the owned ones, then the rest.
     // 0.43.0 (milestone 6): with stand-in slots, every tick (menus too): the vendor's shown entries
     // come right after quick select and the bound weapon.
     if (g_icons.installed && g_icons.count() > 0) {  // NTSC-U only (set up with the vendor)
+        // 0.64.0: with more weapons than slots, the page on screen comes first (in the editor after
+        // the ring, which shows with it).
         std::vector<orw::Handle> order;
+        if (g_pages) g_pages->shown_weapons(menu_pages::Pages::kWeapons, order);
         for (const std::string& id : g_backend->quick_ids(g_registry))
             if (!id.empty()) order.push_back(g_registry.find(id));
+        if (g_pages) g_pages->shown_weapons(menu_pages::Pages::kEditor, order);
         order.push_back(g_backend->bound());
         if (g_vendor_hooked && g_vendor_on) s_vendor.visible(*g_mod, order);
         for (orw::Handle h = 1; h <= g_registry.size(); ++h)
@@ -1886,6 +1940,7 @@ void load(openrac::Mod& mod) {
     if (g_developer) {
         log("developer mode: the test weapons, the developer menu tab and the Developer settings are on");
         register_test_weapons();
+        register_extra_weapons(g_mod->setting<int>("extra_test_weapons"));
     }
     g_registry.observe([](orw::Event e, orw::Handle h) {
         if (e != orw::Event::LevelUp) return;
@@ -1945,7 +2000,8 @@ void load(openrac::Mod& mod) {
         {
             const std::string m = "16";  // 0.42.0: 16 by 16 stand-ins (docs/23 milestone 4)
             g_icons.standin = 16;
-            g_icons.max_slots = 24;
+            g_icons.max_slots = 32;  // 0.65.0: a full page and the 8 of the editor's ring
+            g_icons.resend_sharp = [] { if (g_pages) g_pages->send_sharp(*g_mod); };
             if (g_pages) g_pages->extra_sharp = [](std::vector<icon_store::Store::SharpPage>& v) { g_icons.sharp_pages(v); };
             if (g_pages) {
                 g_pages->icon_handle = [](std::uint32_t key) { return g_icons.handle_of_key(key); };
@@ -2176,4 +2232,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.63.1", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.65.0", load)

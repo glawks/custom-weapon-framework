@@ -47,12 +47,16 @@ constexpr int kCells = 24, kCellSize = 10, kColumns = 4;
 constexpr std::array<std::uint16_t, kCells> kStock = {30, 42, 22, 24, 23, 41, 26, 45, 31, 29, 37, 27,
                                                       28, 25, 32, 16, 18, 12, 53, 14, 17, 43, 44, 9};
 
+// 0.65.0: the grid's pages. Page 1 is the game's own; the custom weapons take as many pages after it
+// as they need, 24 a page.
+inline int pages_for(std::size_t weapons) { return 1 + static_cast<int>((weapons + kCells - 1) / kCells); }
+
 // What the overlay draws, copied each tick (the overlay may run on another thread).
 struct Snapshot {
     bool weapons = false;      // a grid screen is open (Weapons or the Quick Select editor)
     bool editor = false;       // it is the editor
-    bool page2 = false;
-    bool have_custom = false;  // page 2 has something
+    bool page2 = false;        // a page of custom weapons shows
+    int page = 1, pages = 1;   // 0.65.0: the page shown and how many there are (1: no custom weapon)
     float px = 0, py = 0;      // the panel's position (menu +0x498)
     float base_x = 0, base_y = 0;  // the first cell's icon from the panel (measured)
     std::array<int, kCells> image{};  // page 2: each cell's overlay picture, 0 none
@@ -89,7 +93,8 @@ struct Pages {
     std::map<std::uint32_t, int> images;                // icon key -> overlay picture (-1 failed)
     bool dumped = false;
     std::function<void(const std::string&)> log;
-    bool on = false;                     // page 2 is shown
+    bool on = false;                     // a page of custom weapons is shown
+    int page = 1;                        // 0.65.0: which one (2 the first; 1 the game's own)
     std::uint32_t grid = 0;              // where it was written
     std::array<std::uint8_t, kCells * kCellSize> stock{};
     std::array<orw::Handle, kCells> cell{};  // page 2: each cell's weapon
@@ -182,6 +187,7 @@ struct Pages {
     void restore(openrac::Mod& mod, const char* why) {
         if (!on) return;
         on = false;
+        page = 1;
         if (exists_marked) {
             exists_marked = false;
             if (mark_exists) mark_exists(false);
@@ -244,6 +250,10 @@ struct Pages {
     // page per mask it is painted with (pages are sent before painting).
     struct SharpKey { const weapon_picture::Picture* picture; std::uint64_t mask; bool operator<(const SharpKey& o) const { return picture != o.picture ? std::less<>()(picture, o.picture) : mask < o.mask; } };
     std::map<SharpKey, std::vector<std::uint8_t>> sharp_rgb;  // painted colours per (picture, mask)
+    // 0.65.0: the pictures last painted, oldest first. The port takes 64 MB of sharper pictures from a
+    // mod in one call and one is 3 MB, so an old one goes (and is given again when it is next painted).
+    static constexpr std::size_t kSharpPictures = 12;
+    std::vector<SharpKey> sharp_order;
     std::vector<std::uint8_t> painting;                      // scratch: the texels to paint
     std::map<std::int32_t, std::vector<std::uint8_t>> stock_clear;  // stock picture index -> its see-through texels
     // 0.42.0: the icon stand-ins' pages (icon_store), sent in the same call: sharp_cells replaces
@@ -251,7 +261,9 @@ struct Pages {
     std::function<void(std::vector<icon_store::Store::SharpPage>&)> extra_sharp;
     bool send_sharp(openrac::Mod& mod) {
         if (!mod.has_sharp_cells()) return false;
+        // The icons first: without its page a stand-in shows as noise, a weapon picture only less sharp.
         std::vector<icon_store::Store::SharpPage> all;
+        if (extra_sharp) extra_sharp(all);
         for (auto& [k, rgb] : sharp_rgb) {
             icon_store::Store::SharpPage pg{};
             pg.cell.size = sizeof pg.cell;
@@ -262,9 +274,7 @@ struct Pages {
             pg.size = weapon_picture::kSize;
             pg.scale = weapon_picture::kScale;
             all.push_back(pg);
-            if (all.size() == 32) break;
         }
-        if (extra_sharp) extra_sharp(all);
         if (all.size() > 64) all.resize(64);
         std::vector<openrac_sharp_cell> cells(all.size());
         std::vector<openrac_sharp_page> pages(all.size());
@@ -355,6 +365,11 @@ struct Pages {
                 rgb[i * 3 + 2] = static_cast<std::uint8_t>((c >> 16) & 0xFF);
             }
             sharp_rgb[key] = std::move(rgb);
+            sharp_order.push_back(key);
+            if (sharp_order.size() > kSharpPictures) {
+                sharp_rgb.erase(sharp_order.front());
+                sharp_order.erase(sharp_order.begin());
+            }
             const bool sent = send_sharp(mod);
             log("weapons page 2: picture of " + std::to_string(h) + " keeps " + std::to_string(hidden) +
                 " see-through texels of the game's; sharper picture " + (sent ? "given to the port" : "not available"));
@@ -419,36 +434,72 @@ struct Pages {
                 return false;
             }
         measure(mod);
-        std::vector<orw::Handle> list;
-        for (orw::Handle h = 1; h <= registry.size(); ++h)
-            if (registry.state(h)->owned && registry.state(h)->available) list.push_back(h);
+        const std::vector<orw::Handle> list = listed(registry);
         if (list.empty()) {
             log("weapons page 2: no custom weapons owned");
             return false;
         }
         for (int i = 0; i < kCells * kCellSize; ++i) stock[i] = mem.read<std::uint8_t>(grid + static_cast<std::uint32_t>(i));
-        cell.fill(orw::kNoWeapon);
         // 0.52.7: row 33 must be owned for the grid to draw its cells (PAL run: a weapon bought at
         // the vendor, nothing bound, page 2 empty until it was equipped).
         if (native && bind_for_menu) bind_for_menu(list.front());
-        std::string names;
-        for (int j = 0; j < kCells; ++j) {
-            const std::uint32_t at = grid + static_cast<std::uint32_t>(kCellSize * j);
-            const orw::Handle h = j < static_cast<int>(list.size()) ? list[j] : orw::kNoWeapon;
-            cell[j] = h;
-            mem.write<std::uint32_t>(at, 0u);
-            const bool probe33 = (probe_cells33 || native) && h != orw::kNoWeapon;
-            mem.write<std::uint16_t>(at + 6, probe33 ? 33 : 0);  // 0: drawn empty, the overlay draws the weapon
-            if (h) names += (names.empty() ? "" : ", ") + registry.def(h)->id;
-        }
         on = true;
+        fill(mod, registry, list, 2);
         if ((probe_cells33 || native) && screen == kEditor && mark_exists) {
             mark_exists(true);
             exists_marked = true;
         }
-        log("weapons page 2: " + names + (native ? " (drawn by the game)" : "") +
-            (probe_cells33 ? std::string(" (probe: cells hold 33") + (exists_marked ? ", row 33 marked existing)" : ")") : ""));
         return true;
+    }
+
+    // The custom weapons the pages list, in the order they were registered.
+    static std::vector<orw::Handle> listed(const orw::Registry& registry) {
+        std::vector<orw::Handle> list;
+        for (orw::Handle h = 1; h <= registry.size(); ++h)
+            if (registry.state(h)->owned && registry.state(h)->available) list.push_back(h);
+        return list;
+    }
+
+    // 0.65.0: puts page `to` (2 the first) of `list` in the grid's cells. The grid is ours already
+    // (`on`), so turning between custom pages leaves row 33 and the rest as they are.
+    void fill(openrac::Mod& mod, const orw::Registry& registry, const std::vector<orw::Handle>& list, int to) {
+        const auto mem = mod.memory();
+        const std::size_t first = static_cast<std::size_t>(to - 2) * kCells;
+        std::string names;
+        for (int j = 0; j < kCells; ++j) {
+            const std::uint32_t at = grid + static_cast<std::uint32_t>(kCellSize * j);
+            const std::size_t i = first + static_cast<std::size_t>(j);
+            const orw::Handle h = i < list.size() ? list[i] : orw::kNoWeapon;
+            cell[static_cast<std::size_t>(j)] = h;
+            mem.write<std::uint32_t>(at, 0u);
+            const bool by_game = (probe_cells33 || native) && h != orw::kNoWeapon;
+            mem.write<std::uint16_t>(at + 6, by_game ? 33 : 0);  // 0: drawn empty, the overlay draws the weapon
+            if (h) names += (names.empty() ? "" : ", ") + registry.def(h)->id;
+        }
+        page = to;
+        last_cursor = -1;
+        log("weapons page " + std::to_string(page) + " of " + std::to_string(pages_for(list.size())) + ": " + names +
+            (native ? " (drawn by the game)" : ""));
+    }
+
+    // The next page of custom weapons, or the one before; page 1 from page 2. Past the last: nothing.
+    void turn(openrac::Mod& mod, const orw::Registry& registry, int by) {
+        const std::vector<orw::Handle> list = listed(registry);
+        // Weapons taken away meanwhile (Developer mode) may have left fewer pages.
+        const int to = std::min(page + by, pages_for(list.size()));
+        if (to == page) return;
+        if (to < 2) {
+            restore(mod, "L2");
+        } else {
+            fill(mod, registry, list, to);
+        }
+    }
+
+    // 0.64.0: the weapons in the shown page's cells, for the icon slots; none off page 2.
+    void shown_weapons(Screen screen, std::vector<orw::Handle>& out) const {
+        if (!on || shown_on != screen) return;
+        for (const orw::Handle h : cell)
+            if (h != orw::kNoWeapon) out.push_back(h);
     }
 
     // 0.35.0: the game's Item_Colors for item 33 on the Weapons screen (item_grid_menu_draw,
@@ -682,13 +733,13 @@ struct Pages {
         int id = -1;
         const auto mem = mod.memory();
         const std::uint32_t hp = mod.relocate(orw::rac2::ui().hud_tables);
-        const std::uint32_t g = valid(hp) ? mem.read<std::uint32_t>(hp) : 0;
-        const std::uint32_t elem = valid(hp) ? mem.read<std::uint32_t>(hp + 4) : 0;
-        const std::uint32_t pairs = valid(hp) ? mem.read<std::uint32_t>(hp + 8) : 0;
-        const std::uint32_t pics = valid(hp) ? mem.read<std::uint32_t>(hp + 12) : 0;
-        const std::uint32_t cluts = valid(hp) ? mem.read<std::uint32_t>(hp + 16) : 0;
+        const std::uint32_t g = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp) : 0;
+        const std::uint32_t elem = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 4) : 0;
+        const std::uint32_t pairs = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 8) : 0;
+        const std::uint32_t pics = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 12) : 0;
+        const std::uint32_t cluts = icon_store::game_address(hp) ? mem.read<std::uint32_t>(hp + 16) : 0;
         std::string why = "tables not found";
-        if (valid(g) && valid(elem) && valid(pairs) && valid(pics) && valid(cluts)) {
+        if (icon_store::game_address(g) && icon_store::game_address(elem) && icon_store::game_address(pairs) && icon_store::game_address(pics) && icon_store::game_address(cluts)) {
             const int n = mem.read<std::uint16_t>(g);
             int pair = -1;
             for (int i = 0; i < n && i < 1024; ++i) {
@@ -710,7 +761,7 @@ struct Pages {
                 std::snprintf(b, sizeof b, "pixels %x format %x colours %x", pixels, format, colors);
                 why = b;
                 // 32 by 32, 8 bits a texel (format 0x05050000, as RACRL's own icon is stored).
-                if (valid(pixels) && valid(colors) && (format >> 16) == 0x0505u) {
+                if (icon_store::game_address(pixels) && icon_store::game_address(colors) && (format >> 16) == 0x0505u) {
                     std::vector<std::uint8_t> rgba(32 * 32 * 4);
                     for (int t = 0; t < 1024; ++t) {
                         int index = mem.read<std::uint8_t>(pixels + static_cast<std::uint32_t>(t));
@@ -807,8 +858,8 @@ struct Pages {
                 s.px = mem.read<float>(pos);
                 s.py = mem.read<float>(pos + 4);
             }
-            for (orw::Handle h = 1; h <= registry.size(); ++h)
-                if (registry.state(h)->owned && registry.state(h)->available) s.have_custom = true;
+            s.page = page;
+            s.pages = std::max(page, pages_for(listed(registry).size()));
             if (on) {
                 for (int j = 0; j < kCells; ++j) {
                     const orw::Handle h = cell[j];
@@ -862,9 +913,13 @@ struct Pages {
         snap = s;
     }
 
-    // The page and the button to the other one, at the top.
+    // The page and the buttons to the others, at the top.
+    static std::string page_line(const Snapshot& s) {
+        return (s.page > 1 ? s.prev + "  < " : "") + "Page " + std::to_string(s.page) + "/" + std::to_string(s.pages) +
+               (s.page < s.pages ? " >  " + s.next : "");
+    }
     static void draw_page_line(const openrac_overlay* o, const Snapshot& s) {
-        const std::string hint_text = s.page2 ? s.prev + "  < Page 2/2" : "Page 1/2 >  " + s.next;
+        const std::string hint_text = page_line(s);
         const char* hint = hint_text.c_str();
         const float th = 11.0f, tw = o->text_width(o->context, th, hint);
         o->rect(o->context, 256.0f - tw / 2.0f - 6.0f, 18.0f, tw + 12.0f, th + 6.0f, 0x101820C0u);
@@ -878,7 +933,7 @@ struct Pages {
             std::lock_guard<std::mutex> g(lock);
             s = snap;
         }
-        if (!s.weapons || !s.have_custom || o == nullptr) return;
+        if (!s.weapons || s.pages < 2 || o == nullptr) return;
         if (!label_claimed.load()) draw_page_line(o, s);
         if (!s.page2) return;
         const bool images_ok = openrac::overlay_has_images(o);
@@ -1035,8 +1090,8 @@ struct Pages {
         if (!on && (p & kR2) && index >= 0) {
             grid = g;
             if (show(mod, registry, backend, screen)) shown_on = screen;
-        } else if (on && (p & kL2) && index >= 0) {
-            restore(mod, "L2");
+        } else if (on && (p & (kL2 | kR2)) && index >= 0) {
+            turn(mod, registry, p & kL2 ? -1 : 1);
         }
         if (!on || index < 0) return;
         const orw::Handle h = cell[index];
