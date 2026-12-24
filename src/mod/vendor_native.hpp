@@ -511,6 +511,17 @@ struct Vendor {
     // Before the game's Vendor_BuildList (it runs after each purchase): credit bought rounds.
     void before_build(orw::Registry& registry, orw::rac2::ProxyBackend& backend) { credit_ammo(registry, backend); }
 
+    // 0.37.0: a weapon with a planet is for sale once the player has been there (the game's visited
+    // flags). 0.66.2: a later planet of the story counts too, for a save that skipped the weapon's own.
+    // Levels 0 to 20 are the story in order; one past them counts only for itself.
+    static bool reached(const openrac::Mod& mod, std::int32_t planet) {
+        constexpr std::int32_t kLastStoryLevel = 20;  // Yeedil
+        if (planet <= 0 || planet >= 64) return true;
+        for (std::int32_t level = planet; level <= std::max(planet, kLastStoryLevel); ++level)
+            if (mod.memory().read<std::uint8_t>(orw::rac2::ui().visited + static_cast<std::uint32_t>(level)) != 0) return true;
+        return false;
+    }
+
     // After it: the game's list is page 1, the custom weapons' entries the pages after it.
     void build(openrac::Mod& mod, const orw::Registry& registry, const orw::rac2::ProxyBackend& backend) {
         const auto mem = mod.memory();
@@ -538,10 +549,7 @@ struct Vendor {
         const std::size_t ammo = offers.size();
         for (orw::Handle h = 1; h <= registry.size(); ++h) {
             if (registry.state(h)->owned || registry.def(h)->price <= 0) continue;
-            // 0.37.0: from its planet on, as the base game adds weapons (visited flags 0x1A7BC8).
-            const std::int32_t planet = registry.def(h)->vendor_planet;
-            if (planet > 0 && planet < 64 && mem.read<std::uint8_t>(orw::rac2::ui().visited + static_cast<std::uint32_t>(planet)) == 0) continue;
-            offer(h, 0);
+            if (reached(mod, registry.def(h)->vendor_planet)) offer(h, 0);
         }
         // The game builds the list as the shop opens (its state just cleared) and after a purchase.
         const bool opening = mem.read<std::int32_t>(v + kPhase) != 1;

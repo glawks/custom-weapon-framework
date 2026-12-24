@@ -97,9 +97,9 @@ typedef struct orw_weapon_desc {
     /* The vendor. */
     int32_t price;            /* bolts for the weapon; 0 not sold */
     int32_t ammo_price;       /* bolts a round; 0 no ammo sold */
-    int32_t vendor_planet;    /* RaC2 level id: sold once the player has been there (the game's
-                                 visited flags), as the base game adds weapons planet by planet;
-                                 0 from the start */
+    int32_t vendor_planet;    /* RaC2 level id: sold once the player has been there or, since
+                                 0.66.2, on a later planet of the story (the game's visited
+                                 flags); 0 from the start */
 
     /* Its own model in hand (optional): a .glb in the prepared data of an installed game,
      * `model_game` ("rac1") and the path under port/<version>/ ("level_00/mobys/moby_168.glb").
