@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.66.0";
+constexpr const char* kModVersion = "0.66.1";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -2140,6 +2140,15 @@ void load(openrac::Mod& mod) {
         });
     }
     mod.hook<h::Item_Equip>([](auto original, std::int32_t id) {
+        // 0.66.1: a weapon just bought at the vendor. Row 33 may be another custom weapon's, so it goes
+        // in hand as one picked on the Weapons screen does: when play resumes.
+        if (id == r2::ProxyBackend::kProxyId && g_pages) {
+            if (const orw::Handle h = s_vendor.take_bought(); h != orw::kNoWeapon) {
+                g_pages->pick = h;
+                log("vendor: " + g_registry.def(h)->id + " goes in hand when play resumes");
+                return 0;
+            }
+        }
         if (g_backend && g_backend->ready() && !g_backend->on_game_equip(g_registry, id)) return 0;
         return original(id);
     });
@@ -2265,4 +2274,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.66.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.66.1", load)

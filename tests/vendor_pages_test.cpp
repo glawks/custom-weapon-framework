@@ -107,7 +107,9 @@ struct World {
     }
     // The purchase of the weapon under the cursor.
     void buy() {
+        const orw::Handle h = shop.entry[static_cast<std::size_t>(cursor())];
         CHECK(shop.give(mod, reg, kProxy));
+        CHECK(shop.take_bought() == h && shop.take_bought() == orw::kNoWeapon);  // for the game's equip
         build();
         if (kind(cursor()) != 1 && cursor() > count() - 1) set(vn::kCursor, count() - 1);
     }

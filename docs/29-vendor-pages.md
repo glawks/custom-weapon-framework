@@ -1,6 +1,12 @@
 # 29. Pages at the vendor (0.66.0)
 
-Status: built and unit-tested; not yet tested in the game.
+Status: works in the game with two pages (0.66.0, NTSC-U, 24 Dec 2026). Page 3 and up, PAL and v2.00 are
+not tested yet.
+
+Run 1 (0.66.0, NTSC-U, Endako): `Page 1/2` with the game's 11 entries, 4 custom entries on page 2,
+turning both ways, buying Test Rifle for 5,000 bolts, and ammo for two custom weapons. One fault: with the
+Acid Lobber in use, the bought Test Rifle did not go in hand. The game equips item 33 after a purchase,
+and that was taken for the weapon already bound. 0.66.1 puts the bought one in hand when play resumes.
 
 ## What it does
 

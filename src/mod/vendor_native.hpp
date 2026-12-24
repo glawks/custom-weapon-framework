@@ -39,6 +39,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vendor_native {
@@ -547,6 +548,7 @@ struct Vendor {
         if (opening) {
             page = 1;
             want_turn = 0;
+            bought = orw::kNoWeapon;
             cursors.clear();
         }
         page = std::clamp(page, first_page(), pages());
@@ -705,11 +707,16 @@ struct Vendor {
     }
 
     // Item_Give(33) while ours is under the cursor: the purchase. Returns true when handled.
+    // 0.66.1: the game then equips item 33 (take_bought), which does not say which weapon it is.
+    orw::Handle bought = orw::kNoWeapon;
+    orw::Handle take_bought() { return std::exchange(bought, orw::kNoWeapon); }
     bool give(openrac::Mod& mod, orw::Registry& registry, std::int32_t id) {
         if (id != kProxy) return false;
         const orw::Handle h = weapon_at_cursor(mod);
         if (h == orw::kNoWeapon) return false;
-        log("vendor: bought " + registry.def(h)->id + ": " + orw::to_string(registry.grant(h)));
+        const orw::Result r = registry.grant(h);
+        log("vendor: bought " + registry.def(h)->id + ": " + orw::to_string(r));
+        bought = r == orw::Result::Ok ? h : orw::kNoWeapon;
         return true;
     }
 };

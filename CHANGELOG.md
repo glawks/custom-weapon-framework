@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.66.1 (not released)
+
+- A custom weapon bought at the vendor goes in hand when you leave, as the game's own do. When another
+  custom weapon was already in use, that one stayed in hand.
+
 ## 0.66.0 (not released)
 
 - The vendor has pages. The first is the game's own list, as it is without the framework; custom
