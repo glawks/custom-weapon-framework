@@ -19,7 +19,8 @@ it says "dev". Commit sdk.lock after that.
 An older sdk.lock that pins an archive (url and sha256) still works: the archive is downloaded (or
 taken with --from ZIP) and checked against the sha256. --update moves such a lock to a commit.
 
-This file is the SDK's (template/tools/fetch_sdk.py); copy it again when it changes.
+This file is the SDK's (template/tools/fetch_sdk.py, SDK 1.42.6) with one change of ours: fetch_git
+gets the files in one request instead of one each.
 """
 from __future__ import annotations
 
@@ -155,22 +156,26 @@ def fetch_git(lock: dict, local: Path | None) -> int:
     try:
         # No template: the user's own hooks do not run here.
         git("init", "-q", "--template=", work)
+        (work / ".git" / "info").mkdir(exist_ok=True)
+        (work / ".git" / "info" / "sparse-checkout").write_text("/sdk/\n")
         for url in ([str(local.resolve())] if local else []) + urls:
             git("-C", work, "remote", "remove", "origin")
             git("-C", work, "remote", "add", "origin", url)
-            # Only that commit, and only the files sdk/ checks out (a blob-less fetch).
-            got = git("-C", work, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit)
-            if got.returncode == 0:
+            # Only that commit, and only the files sdk/ checks out (a blob-less fetch). The sparse
+            # checkout asks for those files in one request (checkout with a path asks for each alone:
+            # minutes, and it failed on Windows). As the repository has them: no line-ending changes
+            # from the user's settings.
+            for step in (["fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", commit],
+                         ["config", "core.sparseCheckout", "true"],
+                         ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "checkout", "-q", "--detach", commit]):
+                got = git("-C", work, *step)
+                if got.returncode != 0:
+                    break
+            if got.returncode == 0 and (work / "sdk" / "cmake").is_dir():
                 break
             say(f"{url}: {last_line(got)}")
         else:
-            say(f"no address had the commit {commit}")
-            return 1
-        # Only sdk/, as the repository has it (no line-ending changes from the user's settings).
-        done = git("-C", work, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
-                   "checkout", "-q", commit, "--", "sdk")
-        if done.returncode != 0 or not (work / "sdk" / "cmake").is_dir():
-            say(f"the commit {commit} has no SDK (sdk/cmake/)")
+            say(f"no address gave the SDK (sdk/) of the commit {commit}")
             return 1
         remove(dest / top)
         (work / "sdk").rename(dest / top)

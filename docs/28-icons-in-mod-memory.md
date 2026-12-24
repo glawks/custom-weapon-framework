@@ -55,7 +55,8 @@ Limits found while looking into it:
 ## SDK
 
 `sdk.lock` moved from 1.42.4 to 1.42.6, the first with `guest_block`. OpenRAC no longer publishes SDK
-zips: a release is a git tag, so `tools/fetch_sdk.py` is the SDK template's new one, which needs git.
+zips: a release is a git tag, so `tools/fetch_sdk.py` is the SDK template's new one, which needs git. Ours gets the files in one
+request: the template asks for each alone, which took 90 seconds and failed on Windows.
 
 ## Tests
 
