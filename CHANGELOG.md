@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.66.1 (not released)
+
+- A custom weapon bought at the vendor goes in hand when you leave, as the game's own do. When another
+  custom weapon was already in use, that one stayed in hand.
+
+## 0.66.0 (not released)
+
+- The vendor has pages. The first is the game's own list, as it is without the framework; custom
+  weapons and their ammo start on the second, 64 entries a page, with as many pages as they need.
+  L2/R2 (or the page keys) turn them, and "Page 1/2" shows at the top when there is more than one.
+  Before, custom weapons were added to the game's list, which holds 64 entries in all.
+- Developer mode: **Extra test weapons are for sale** puts the extra test weapons up for sale at the
+  vendor instead of giving them, to try its pages.
+
 ## 0.65.0 (not released)
 
 - The Weapons screen and the Quick Select editor have as many pages as the owned custom weapons need,
