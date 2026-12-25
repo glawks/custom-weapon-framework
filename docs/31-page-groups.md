@@ -1,6 +1,7 @@
 # 31. Page groups (0.68.0)
 
-Status: built and unit tested. Not tried in the game yet.
+Status: built and unit tested. The user reported the pages tested in
+the game on 25 Dec 2026, before the 0.68.0 release, without noting discs or steps.
 
 A weapon mod can name a page for its weapons (`page_group` in `service.h`). Several mods, by different
 people, can name the same one.

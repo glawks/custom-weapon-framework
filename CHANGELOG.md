@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.68.0 (not released)
+## 0.68.0 (25 Dec 2026)
+
+The first public release since 0.58.0; it includes everything from 0.59.0 on.
 
 - Weapon mods can group their weapons by page. Weapons that give the same `page_group`, such as "RaC3",
   share pages on the Weapons screen, in the Quick Select editor and at the vendor, whichever mods they

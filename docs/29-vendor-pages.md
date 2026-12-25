@@ -1,7 +1,8 @@
 # 29. Pages at the vendor (0.66.0)
 
-Status: works in the game with two and three pages (0.66.1, NTSC-U, 24 Dec 2026). PAL and v2.00 are not
-tested yet, nor is the 0.66.2 planet rule below.
+Status: works in the game with two and three pages (0.66.1, NTSC-U, 24 Dec 2026). No test
+recorded yet for PAL and v2.00, nor for the 0.66.2 planet rule below. The user reported the pages tested in
+the game on 25 Dec 2026, before the 0.68.0 release, without noting discs or steps.
 
 Run 1 (0.66.0, NTSC-U, Endako): `Page 1/2` with the game's 11 entries, 4 custom entries on page 2,
 turning both ways, buying Test Rifle for 5,000 bolts, and ammo for two custom weapons. One fault: with the
