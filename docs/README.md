@@ -37,6 +37,7 @@ Everything researched or decided for the prototype, as Markdown. New findings ar
 - [29-vendor-pages.md](29-vendor-pages.md): pages at the vendor: the game's list first, custom weapons after it
 - [30-icon-size.md](30-icon-size.md): why custom icons were blurry, what larger ones cost in mod memory, and how to try them (0.67.0)
 - [MODDING-GUIDE.md](MODDING-GUIDE.md): how to make a custom weapon for the framework (for other modders)
+- [31-page-groups.md](31-page-groups.md): weapon mods sharing a named page on the menus and at the vendor
 - [../CHANGELOG.md](../CHANGELOG.md): release changes; 0.57.0 renamed the framework to Custom Weapon Framework (`custom-weapon-framework`), added Developer mode and the release workflow
 | [research/registry-investigation.md](research/registry-investigation.md) | The first investigation: can RaC2 have an independent custom weapon registry |
 | [research/framework-design.md](research/framework-design.md) | The framework architecture design (services, proxies, EQS contract, roadmap) |

@@ -51,6 +51,8 @@ public:
     // Null for an invalid handle.
     const WeaponDef* def(Handle h) const;
     const WeaponState* state(Handle h) const;
+    // 0.68.0: every weapon's page group, by handle (index handle - 1), for pages_by_group.
+    std::vector<std::string_view> page_groups() const;
     // Which mod registered the weapon ("" for an invalid handle).
     const std::string& owner_mod(Handle h) const;
     // Every handle in string-id order: the same order on every machine with the same mods, for

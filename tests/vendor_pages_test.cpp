@@ -46,7 +46,8 @@ struct World {
     std::uint32_t v = orw::rac2::ui().vendor_state;
 
     // `sold` weapons for sale and `owned` ones whose ammo is sold.
-    World(int stock_entries, int sold, int owned, std::int32_t planet = 0) : stock(stock_entries) {
+    World(int stock_entries, int sold, int owned, std::int32_t planet = 0,
+          const std::function<std::string(int)>& group = nullptr) : stock(stock_entries) {
         std::fill(g_ram.begin(), g_ram.end(), std::uint8_t{0});
         api.size = sizeof api;
         api.api_minor = 42;
@@ -63,6 +64,7 @@ struct World {
             d.cooldown_seconds = 1.0f;
             d.price = 100 + i;
             d.vendor_planet = planet;
+            if (group) d.page_group = group(i);
             d.ammo_price = i <= owned ? 1 : 0;
             orw::Handle h = orw::kNoWeapon;
             CHECK(reg.register_weapon("orw-test", d, &h) == orw::Result::Ok);
@@ -284,6 +286,61 @@ void test_planets() {
     CHECK(!sold(22, {20, 23}));
 }
 
+// Page groups: ammo first on each page, also of the weapons without a group that fill it up.
+void test_groups() {
+    // Owned, so their ammo is sold: 1 to 4. For sale: 5 to 8.
+    World w(8, 4, 4, 0, [](int i) { return i % 4 == 1 ? "RaC3" : i % 4 == 2 ? "rac-3" : i % 4 == 3 ? "My pack" : ""; });
+    const auto shows = [&](const std::vector<orw::Handle>& want) {
+        if (w.count() != static_cast<int>(want.size())) return false;
+        for (std::size_t i = 0; i < want.size(); ++i)
+            if (w.shop.entry[i] != want[i] || w.kind(static_cast<int>(i)) != (w.reg.state(want[i])->owned ? 1 : 0)) return false;
+        return true;
+    };
+    int page = 0, pages = 0;
+    std::string group = "?";
+    w.open();
+    CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 1 && pages == 3 && group.empty());
+    w.press(vn::kR2);
+    w.loaded();
+    CHECK(shows({1, 2, 4, 5, 6, 8}));
+    CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 2 && group == "RaC3");
+    w.press(vn::kR2);
+    w.loaded();
+    CHECK(shows({3, 7}));
+    CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 3 && group == "My pack");
+    w.set(vn::kCursor, 1);
+    w.buy();  // this one sells no ammo
+    CHECK(w.shop.page == 3 && shows({3}));
+
+    // Its ammo is now the first entry of all, but its group keeps its place.
+    World two(8, 0, 2, 0, [](int i) { return i == 1 ? "First" : "Second"; });
+    two.reg.revoke(1);
+    two.reg.revoke(2);
+    two.open();
+    two.press(vn::kR2);
+    two.loaded();
+    two.press(vn::kR2);
+    two.loaded();
+    CHECK(two.shop.entry[0] == 2 && two.kind(0) == 0);
+    two.buy();
+    CHECK(two.shop.page == 3 && two.shop.entry[0] == 2 && two.kind(0) == 1);
+}
+
+// A group with more than a page's entries goes on to the next, and the rest fills that one up.
+void test_long_group() {
+    World w(8, 70, 0, 0, [](int i) { return i <= 65 ? "Big" : i <= 68 ? "Small" : ""; });
+    w.open();
+    CHECK(w.shop.pages() == 4);
+    w.press(vn::kR2);
+    w.loaded();
+    CHECK(w.count() == 64);
+    w.press(vn::kR2);
+    w.loaded();
+    CHECK(w.count() == 3 && w.shop.entry[0] == 65 && w.shop.entry[1] == 69 && w.shop.entry[2] == 70);
+    w.press(vn::kR2);
+    CHECK(w.count() == 3 && w.shop.entry[0] == 66);
+}
+
 }  // namespace
 
 int main() {
@@ -294,6 +351,8 @@ int main() {
     test_ammo();
     test_empty_stock();
     test_planets();
+    test_groups();
+    test_long_group();
     if (g_failures == 0) std::printf("vendor pages: all passed\n");
     return g_failures == 0 ? 0 : 1;
 }

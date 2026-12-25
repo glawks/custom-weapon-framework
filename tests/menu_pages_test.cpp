@@ -43,7 +43,7 @@ struct World {
     std::vector<std::uint8_t> stock;
     int unbinds = 0;
 
-    World(int weapons, int owned) {
+    World(int weapons, int owned, const std::function<std::string(int)>& group = nullptr) {
         std::fill(g_ram.begin(), g_ram.end(), std::uint8_t{0});
         api.size = sizeof api;
         api.api_minor = 42;
@@ -60,6 +60,7 @@ struct World {
             d.presentation = 30;
             d.max_ammo = 10;
             d.cooldown_seconds = 1.0f;
+            if (group) d.page_group = group(i);
             orw::Handle h = orw::kNoWeapon;
             CHECK(reg.register_weapon("orw-test", d, &h) == orw::Result::Ok);
             if (i <= owned) CHECK(reg.grant(h) == orw::Result::Ok);
@@ -102,10 +103,34 @@ using menu_pages::kL2;
 using menu_pages::kR2;
 
 void test_page_count() {
-    CHECK(menu_pages::pages_for(0) == 1);
-    CHECK(menu_pages::pages_for(1) == 2 && menu_pages::pages_for(24) == 2);
-    CHECK(menu_pages::pages_for(25) == 3 && menu_pages::pages_for(48) == 3);
-    CHECK(menu_pages::pages_for(49) == 4);
+    const auto pages = [](int owned) { return 1 + Pages::custom_pages(World(50, owned).reg).size(); };
+    CHECK(pages(0) == 1);
+    CHECK(pages(1) == 2 && pages(24) == 2);
+    CHECK(pages(25) == 3 && pages(48) == 3);
+    CHECK(pages(49) == 4);
+}
+
+// Weapons 1 to 30 by turns in RaC3 (spelled two ways), none and a pack; only owned ones take room.
+void test_groups(Pages::Screen screen) {
+    World w(30, 30, [](int i) { return i % 3 == 1 ? (i == 1 ? "RaC3" : "rac 3") : i % 3 == 2 ? "" : "My pack"; });
+    w.open(screen);
+    const auto shows = [&](std::vector<orw::Handle> want) {
+        want.resize(kCells);
+        return std::equal(want.begin(), want.end(), w.pages.cell.begin());
+    };
+    w.press(kR2);
+    CHECK(w.pages.page == 2 && w.pages.group == "RaC3");
+    CHECK(shows({1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 2, 5, 8, 11, 14, 17, 20, 23, 26, 29}));
+    w.press(kR2);
+    CHECK(w.pages.page == 3 && w.pages.group == "My pack" && shows({3, 6, 9, 12, 15, 18, 21, 24, 27, 30}));
+    w.press(kR2);
+    CHECK(w.pages.page == 3);
+    w.press(kL2);
+    w.press(kL2);
+    CHECK(w.stock_back() && w.pages.group.empty());
+    for (orw::Handle h = 1; h <= 30; h += 3) w.reg.revoke(h);  // no RaC3 weapon left: no page for it
+    w.press(kR2);
+    CHECK(w.pages.page == 2 && w.pages.group == "My pack" && w.pages.cell[0] == 3 && w.pages.cell[10] == 2);
 }
 
 void test_one_page() {
@@ -171,6 +196,8 @@ void test_page_line() {
     CHECK(Pages::page_line(s) == "L2  < Page 2/2");
     s.pages = 3;
     CHECK(Pages::page_line(s) == "L2  < Page 2/3 >  R2");
+    s.group = "RaC3";
+    CHECK(Pages::page_line(s) == "L2  < Page 2/3: RaC3 >  R2");
 }
 
 }  // namespace
@@ -180,6 +207,8 @@ int main() {
     test_one_page();
     test_more_pages(Pages::kWeapons);
     test_more_pages(Pages::kEditor);
+    test_groups(Pages::kWeapons);
+    test_groups(Pages::kEditor);
     test_leaving();
     test_fewer_weapons_while_shown();
     test_page_line();

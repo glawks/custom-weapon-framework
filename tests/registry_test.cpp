@@ -1,4 +1,5 @@
 // Host unit tests for the engine-free registry (src/core). No SDK, no game.
+#include "core/page_groups.hpp"
 #include "core/registry.hpp"
 
 #include <cmath>
@@ -546,9 +547,17 @@ void test_experience_save() {
     CHECK(back.state(l2)->ammo == 12);
 }
 
+void test_page_group_names() {
+    CHECK(page_group_key("RaC3") == page_group_key(" rac-3_") && page_group_key("RaC3") != page_group_key("RaC2"));
+    CHECK(page_group_key(" - ").empty());
+    CHECK(valid_page_group("") && valid_page_group(std::string(kMaxPageGroup, 'x')));
+    CHECK(!valid_page_group(std::string(kMaxPageGroup + 1, 'x')) && !valid_page_group("a\nb") && !valid_page_group("\xC3\xA9"));
+}
+
 }  // namespace
 
 int main() {
+    test_page_group_names();
     test_validation();
     test_registration_and_lookup();
     test_layout_hash_is_order_independent();

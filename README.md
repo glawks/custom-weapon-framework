@@ -17,6 +17,7 @@ on all three, on Windows. The other platform packages are built but not gameplay
   C/V on a keyboard), on the Weapons screen and in the Quick Select editor, drawn by the game with the weapon's own icon, name, ammo, XP bar and
   picture.
 - The game's HUD weapon box shows it in hand.
+- Weapon mods can share a named page there and at the vendor ("RaC3", say), even between authors.
 - Sold at the vendor (with its ammo once owned), on pages after the game's own list (L2/R2, or the
   page keys), from a planet the weapon mod chooses.
 - Ammo from crates, with about the same odds as each stock weapon, and a pickup message with its
@@ -37,6 +38,7 @@ on all three, on Windows. The other platform packages are built but not gameplay
 | Developer mode | off | For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (pick any mod's weapon, put in hand, take away, refill, XP), and the settings below. |
 | Extra test weapons | 0 | Up to 72 numbered weapons, all owned, to try several weapon pages. |
 | Extra test weapons are for sale | off | Those weapons are sold at the vendor instead, to try its pages. |
+| Extra test weapons have page groups | off | Those weapons are split over Group A, Group B and none, to try shared pages. |
 | Vendor preview size, turn X/Y/Z | | Live tuning of a weapon's vendor preview model, to find its `menu_model_*` values. |
 | Overlay HUD panel, Log the game's hits, Disc address check | off | Extra panel, log of the game's hits, read-only address check per disc. |
 

@@ -158,6 +158,14 @@ typedef struct orw_weapon_desc {
      * `menu_picture` is. Null, or one that can't be read: `menu_picture`. Each is read the first time it is
      * shown, so its file must still be there. */
     const char* level_menu_picture[ORW_MAX_LEVELS];
+
+    /* Since 0.68.0: the page group (optional), such as "RaC3" or "My megapack": up to 24 printable
+     * ASCII characters. Weapons that give the same group share pages on the Weapons screen, in the
+     * Quick Select editor and at the vendor, whichever mods they come from, and the page line shows
+     * its name. Capitals, spaces, '-' and '_' make no difference. A group starts a new page, and
+     * takes more when it is full. Null or "": the weapon goes wherever there is room. A name that
+     * can't be used counts as none (the log says so). */
+    const char* page_group;
 } orw_weapon_desc;
 
 /* What the trigger callback is told each tick the weapon is in hand. */
@@ -224,14 +232,18 @@ typedef struct orw_level_info {
 #define ORW_SCREEN_QUICK_SELECT 2u   /* the Quick Select editor */
 #define ORW_PAGE_CELLS 24
 typedef struct orw_menu_page {
-    uint32_t size;            /* set to sizeof(orw_menu_page) before the call */
+    uint32_t size;            /* set to sizeof(orw_menu_page) before the call. Since 0.68.0 the
+                              * framework also takes the shorter one of an older copy of this file */
     uint32_t screen;          /* ORW_SCREEN_*: the grid screen open now */
     uint32_t page;            /* 1: the game's own weapons; from 2: custom weapons */
     uint32_t page_count;      /* 1 while no custom weapon can be shown; grows by one for
-                              * every 24 owned (since 0.65.0; at most 2 before) */
+                              * every 24 owned (since 0.65.0; at most 2 before), and each page
+                              * group starts a page of its own (since 0.68.0) */
     uint32_t weapon[ORW_PAGE_CELLS]; /* the custom weapon in each cell, by row, 4 a row (0: none) */
     char prev_label[16];      /* the button to the page before and to the next, as the player's */
     char next_label[16];      /* device names them ("LT", "R2", "V") */
+    char group[32];           /* since 0.68.0: the shown page's group, "" for none. An older
+                              * framework refuses this longer struct: give it a `size` up to here */
 } orw_menu_page;
 
 typedef struct orw_service_v1 {

@@ -23,6 +23,7 @@
 #include "icon_store.hpp"
 #include <openrac/mod.hpp>
 
+#include "core/page_groups.hpp"
 #include "core/registry.hpp"
 #include "backend/rac2/proxy_backend.hpp"
 #include "backend/rac2/discs.hpp"
@@ -37,6 +38,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace menu_pages {
@@ -47,16 +49,13 @@ constexpr int kCells = 24, kCellSize = 10, kColumns = 4;
 constexpr std::array<std::uint16_t, kCells> kStock = {30, 42, 22, 24, 23, 41, 26, 45, 31, 29, 37, 27,
                                                       28, 25, 32, 16, 18, 12, 53, 14, 17, 43, 44, 9};
 
-// 0.65.0: the grid's pages. Page 1 is the game's own; the custom weapons take as many pages after it
-// as they need, 24 a page.
-inline int pages_for(std::size_t weapons) { return 1 + static_cast<int>((weapons + kCells - 1) / kCells); }
-
 // What the overlay draws, copied each tick (the overlay may run on another thread).
 struct Snapshot {
     bool weapons = false;      // a grid screen is open (Weapons or the Quick Select editor)
     bool editor = false;       // it is the editor
     bool page2 = false;        // a page of custom weapons shows
     int page = 1, pages = 1;   // 0.65.0: the page shown and how many there are (1: no custom weapon)
+    std::string group;         // 0.68.0: the shown page's group, "" for none
     float px = 0, py = 0;      // the panel's position (menu +0x498)
     float base_x = 0, base_y = 0;  // the first cell's icon from the panel (measured)
     std::array<int, kCells> image{};  // page 2: each cell's overlay picture, 0 none
@@ -85,7 +84,7 @@ struct Pages {
     Screen shown_on = kNone;             // the screen page 2 is shown on
     bool editor_logged = false;
     // 0.66.0: the vendor's page and page count while it is open (main.cpp), for the same page line.
-    std::function<bool(int*, int*)> vendor_page;
+    std::function<bool(int*, int*, std::string*)> vendor_page;
     std::function<void(int)> beep;  // the game's menu sound (main.cpp): 4 chosen, 5 refused
     int highlight = 0;  // 0 not made yet, -1 failed
     // 0.16.1: the cell icon's offset from the panel, measured: item_grid_menu_draw leaves the icon
@@ -98,6 +97,7 @@ struct Pages {
     std::function<void(const std::string&)> log;
     bool on = false;                     // a page of custom weapons is shown
     int page = 1;                        // 0.65.0: which one (2 the first; 1 the game's own)
+    std::string group;                   // 0.68.0: its group, "" for none
     std::uint32_t grid = 0;              // where it was written
     std::array<std::uint8_t, kCells * kCellSize> stock{};
     std::array<orw::Handle, kCells> cell{};  // page 2: each cell's weapon
@@ -191,6 +191,7 @@ struct Pages {
         if (!on) return;
         on = false;
         page = 1;
+        group.clear();
         if (exists_marked) {
             exists_marked = false;
             if (mark_exists) mark_exists(false);
@@ -437,7 +438,7 @@ struct Pages {
                 return false;
             }
         measure(mod);
-        const std::vector<orw::Handle> list = listed(registry);
+        const std::vector<CustomPage> list = custom_pages(registry);
         if (list.empty()) {
             log("weapons page 2: no custom weapons owned");
             return false;
@@ -445,7 +446,7 @@ struct Pages {
         for (int i = 0; i < kCells * kCellSize; ++i) stock[i] = mem.read<std::uint8_t>(grid + static_cast<std::uint32_t>(i));
         // 0.52.7: row 33 must be owned for the grid to draw its cells (PAL run: a weapon bought at
         // the vendor, nothing bound, page 2 empty until it was equipped).
-        if (native && bind_for_menu) bind_for_menu(list.front());
+        if (native && bind_for_menu) bind_for_menu(list.front().weapons.front());
         on = true;
         fill(mod, registry, list, 2);
         if ((probe_cells33 || native) && screen == kEditor && mark_exists) {
@@ -455,24 +456,38 @@ struct Pages {
         return true;
     }
 
-    // The custom weapons the pages list, in the order they were registered.
-    static std::vector<orw::Handle> listed(const orw::Registry& registry) {
+    // 0.65.0: the pages after the game's own: the owned custom weapons, 24 a page, as many pages as
+    // they need. 0.68.0: by page group, otherwise in the order they were registered.
+    struct CustomPage {
+        std::string group;
+        std::vector<orw::Handle> weapons;
+    };
+    static std::vector<CustomPage> custom_pages(const orw::Registry& registry) {
         std::vector<orw::Handle> list;
+        std::vector<std::string_view> groups;
         for (orw::Handle h = 1; h <= registry.size(); ++h)
-            if (registry.state(h)->owned && registry.state(h)->available) list.push_back(h);
-        return list;
+            if (registry.state(h)->owned && registry.state(h)->available) {
+                list.push_back(h);
+                groups.push_back(registry.def(h)->page_group);
+            }
+        std::vector<CustomPage> pages;
+        for (const orw::GroupPage& p : orw::pages_by_group(groups, registry.page_groups(), kCells)) {
+            pages.push_back({p.group, {}});
+            for (const std::size_t i : p.items) pages.back().weapons.push_back(list[i]);
+        }
+        return pages;
     }
 
     // 0.65.0: puts page `to` (2 the first) of `list` in the grid's cells. The grid is ours already
     // (`on`), so turning between custom pages leaves row 33 and the rest as they are.
-    void fill(openrac::Mod& mod, const orw::Registry& registry, const std::vector<orw::Handle>& list, int to) {
+    void fill(openrac::Mod& mod, const orw::Registry& registry, const std::vector<CustomPage>& list, int to) {
         const auto mem = mod.memory();
-        const std::size_t first = static_cast<std::size_t>(to - 2) * kCells;
+        const CustomPage& shown = list[static_cast<std::size_t>(to - 2)];
         std::string names;
         for (int j = 0; j < kCells; ++j) {
             const std::uint32_t at = grid + static_cast<std::uint32_t>(kCellSize * j);
-            const std::size_t i = first + static_cast<std::size_t>(j);
-            const orw::Handle h = i < list.size() ? list[i] : orw::kNoWeapon;
+            const auto i = static_cast<std::size_t>(j);
+            const orw::Handle h = i < shown.weapons.size() ? shown.weapons[i] : orw::kNoWeapon;
             cell[static_cast<std::size_t>(j)] = h;
             mem.write<std::uint32_t>(at, 0u);
             const bool by_game = (probe_cells33 || native) && h != orw::kNoWeapon;
@@ -480,16 +495,18 @@ struct Pages {
             if (h) names += (names.empty() ? "" : ", ") + registry.def(h)->id;
         }
         page = to;
+        group = shown.group;
         last_cursor = -1;
-        log("weapons page " + std::to_string(page) + " of " + std::to_string(pages_for(list.size())) + ": " + names +
+        log("weapons page " + std::to_string(page) + " of " + std::to_string(1 + list.size()) +
+            (group.empty() ? "" : " (group " + group + ")") + ": " + names +
             (native ? " (drawn by the game)" : ""));
     }
 
     // The next page of custom weapons, or the one before; page 1 from page 2. Past the last: nothing.
     void turn(openrac::Mod& mod, const orw::Registry& registry, int by) {
-        const std::vector<orw::Handle> list = listed(registry);
+        const std::vector<CustomPage> list = custom_pages(registry);
         // Weapons taken away meanwhile (Developer mode) may have left fewer pages.
-        const int to = std::min(page + by, pages_for(list.size()));
+        const int to = std::min(page + by, 1 + static_cast<int>(list.size()));
         if (to == page) return;
         if (to < 2) {
             restore(mod, "L2");
@@ -862,7 +879,8 @@ struct Pages {
                 s.py = mem.read<float>(pos + 4);
             }
             s.page = page;
-            s.pages = std::max(page, pages_for(listed(registry).size()));
+            s.pages = std::max(page, 1 + static_cast<int>(custom_pages(registry).size()));
+            s.group = group;
             if (on) {
                 for (int j = 0; j < kCells; ++j) {
                     const orw::Handle h = cell[j];
@@ -906,7 +924,7 @@ struct Pages {
                 log(std::string("weapons screen: panel at ") + p + ", icon widget" + w + f);
             }
         }
-        if (!s.weapons && vendor_page) s.vendor = vendor_page(&s.page, &s.pages);
+        if (!s.weapons && vendor_page) s.vendor = vendor_page(&s.page, &s.pages, &s.group);
         if (s.weapons && on) s.highlight = highlight_image(mod);
         s.native = native && on && shown_on != kNone && screen == shown_on;
         s.native_lit = s.native && screen == kWeapons && native_active(backend) != orw::kNoWeapon;
@@ -920,7 +938,7 @@ struct Pages {
     // The page and the buttons to the others, at the top.
     static std::string page_line(const Snapshot& s) {
         return (s.page > 1 ? s.prev + "  < " : "") + "Page " + std::to_string(s.page) + "/" + std::to_string(s.pages) +
-               (s.page < s.pages ? " >  " + s.next : "");
+               (s.group.empty() ? "" : ": " + s.group) + (s.page < s.pages ? " >  " + s.next : "");
     }
     static void draw_page_line(const openrac_overlay* o, const Snapshot& s) {
         const std::string hint_text = page_line(s);
