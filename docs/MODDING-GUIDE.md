@@ -166,7 +166,7 @@ Set `page_group` (since 0.68.0) to a name such as `"RaC3"` or `"My megapack"`: u
 
 - Weapons with the same group share pages on the Weapons screen, in the Quick Select editor and at the vendor, whichever mods they come from. Capitals, spaces, `-` and `_` make no difference, so "RaC3" and "rac 3" are one group; the first weapon registered decides the spelling shown.
 - A group starts a new page and goes on to the next when it is full. It has no page while none of its weapons are owned (or, at the vendor, on sale).
-- Leave it null and the weapon goes wherever there is room: first on the groups' pages, then on pages of its own.
+- Only the group's weapons are on its pages. Leave it null and the weapon is on the pages after them, with every other weapon that has no group.
 - A name that is too long or not plain ASCII is ignored, with a line in the log. An older framework ignores the field too, so there is nothing to check.
 
 ## 8. Its picture on the Weapons screen

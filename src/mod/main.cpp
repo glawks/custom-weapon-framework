@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.67.0";
+constexpr const char* kModVersion = "0.68.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};

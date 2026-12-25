@@ -120,17 +120,20 @@ void test_groups(Pages::Screen screen) {
     };
     w.press(kR2);
     CHECK(w.pages.page == 2 && w.pages.group == "RaC3");
-    CHECK(shows({1, 4, 7, 10, 13, 16, 19, 22, 25, 28, 2, 5, 8, 11, 14, 17, 20, 23, 26, 29}));
+    CHECK(shows({1, 4, 7, 10, 13, 16, 19, 22, 25, 28}));
     w.press(kR2);
     CHECK(w.pages.page == 3 && w.pages.group == "My pack" && shows({3, 6, 9, 12, 15, 18, 21, 24, 27, 30}));
     w.press(kR2);
-    CHECK(w.pages.page == 3);
+    CHECK(w.pages.page == 4 && w.pages.group.empty() && shows({2, 5, 8, 11, 14, 17, 20, 23, 26, 29}));
+    w.press(kR2);
+    CHECK(w.pages.page == 4);
+    w.press(kL2);
     w.press(kL2);
     w.press(kL2);
     CHECK(w.stock_back() && w.pages.group.empty());
     for (orw::Handle h = 1; h <= 30; h += 3) w.reg.revoke(h);  // no RaC3 weapon left: no page for it
     w.press(kR2);
-    CHECK(w.pages.page == 2 && w.pages.group == "My pack" && w.pages.cell[0] == 3 && w.pages.cell[10] == 2);
+    CHECK(w.pages.page == 2 && w.pages.group == "My pack" && shows({3, 6, 9, 12, 15, 18, 21, 24, 27, 30}));
 }
 
 void test_one_page() {

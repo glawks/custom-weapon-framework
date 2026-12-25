@@ -24,7 +24,7 @@
 // 0.66.0, pages (docs/29): the 64 entries are one page. Page 1 is the game's own list as it built
 // it; the custom weapons (first the ammo of the owned ones, then those for sale) start on page 2 and
 // take as many pages as they need. L2/R2 write another page into the entries while the shop is open.
-// 0.68.0: weapons that name a page group share pages (core/page_groups.hpp), on each the ammo first.
+// 0.68.0: weapons that name a page group share pages (core/page_groups.hpp).
 #pragma once
 #include <openrac/mod.hpp>
 
@@ -564,10 +564,7 @@ struct Vendor {
         }
         for (const orw::GroupPage& p : orw::pages_by_group(groups, registry.page_groups(), kPageRows)) {
             custom.push_back({p.group, {}});
-            std::vector<Offer>& on_page = custom.back().offers;
-            for (const std::size_t i : p.items) on_page.push_back(offers[i]);
-            // Ammo first on each page too, where weapons without a group filled one up.
-            std::stable_partition(on_page.begin(), on_page.end(), [](const Offer& o) { return o.row[1] == 1; });
+            for (const std::size_t i : p.items) custom.back().offers.push_back(offers[i]);
         }
         // The game builds the list as the shop opens (its state just cleared) and after a purchase.
         const bool opening = mem.read<std::int32_t>(v + kPhase) != 1;

@@ -14,11 +14,11 @@ cells a page on the Weapons screen and in the Quick Select editor, and 64 entrie
 - Each group starts a page, in the order the groups were first registered, and goes on to more pages when
   full. That order is over all registered weapons, not only those shown, so buying a weapon does not move
   its group to another page.
-- Weapons without a group fill the room left on those pages, first page first, then take their own. So
-  ungrouped weapons never add a page while there is room, but a group's page may show some of them after
-  its own.
+- Weapons without a group share pages of their own after the groups', with no name in the page line. A
+  group's page never shows them, even when it has room, so a player with a big pack can see where a
+  weapon is from.
 - Capitals, spaces, `-` and `_` don't count when names are compared.
-- At the vendor each page has its ammo first, then the weapons for sale.
+- At the vendor each group has its ammo first, then its weapons for sale.
 - The page line shows the group: `L2  < Page 2/3: RaC3 >  R2`.
 
 ## Compatibility
@@ -31,7 +31,7 @@ cells a page on the Weapons screen and in the Quick Select editor, and 64 entrie
 1. Developer mode, **Extra test weapons** 60, **Extra test weapons have page groups** on, restart, on a
    save you don't mind changing. On the Weapons screen page 2 is Group A (Test 01, 03, 05, ...), which
    goes on to page 3, then comes Group B (Test 02, 06, ...). The rest (Test 04, 08, ..., and your own
-   weapons without a group) fill the gaps.
+   weapons without a group) are on the last page or pages, which have no name.
 2. The same in the Quick Select editor. Put a weapon from a Group B page in a slot.
 3. **Extra test weapons are for sale** on, restart: the vendor's pages have the same groups. Buy one from
    Group B: its ammo is on the same page.

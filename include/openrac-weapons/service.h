@@ -163,8 +163,9 @@ typedef struct orw_weapon_desc {
      * ASCII characters. Weapons that give the same group share pages on the Weapons screen, in the
      * Quick Select editor and at the vendor, whichever mods they come from, and the page line shows
      * its name. Capitals, spaces, '-' and '_' make no difference. A group starts a new page, and
-     * takes more when it is full. Null or "": the weapon goes wherever there is room. A name that
-     * can't be used counts as none (the log says so). */
+     * takes more when it is full; nothing else is on its pages. Null or "": the weapon is on the
+     * pages after the groups', with the others that have none. A name that can't be used counts
+     * as none (the log says so). */
     const char* page_group;
 } orw_weapon_desc;
 

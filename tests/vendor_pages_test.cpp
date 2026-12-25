@@ -286,7 +286,7 @@ void test_planets() {
     CHECK(!sold(22, {20, 23}));
 }
 
-// Page groups: ammo first on each page, also of the weapons without a group that fill it up.
+// Page groups: each with its ammo first; the weapons without one on a page of their own.
 void test_groups() {
     // Owned, so their ammo is sold: 1 to 4. For sale: 5 to 8.
     World w(8, 4, 4, 0, [](int i) { return i % 4 == 1 ? "RaC3" : i % 4 == 2 ? "rac-3" : i % 4 == 3 ? "My pack" : ""; });
@@ -299,10 +299,10 @@ void test_groups() {
     int page = 0, pages = 0;
     std::string group = "?";
     w.open();
-    CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 1 && pages == 3 && group.empty());
+    CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 1 && pages == 4 && group.empty());
     w.press(vn::kR2);
     w.loaded();
-    CHECK(shows({1, 2, 4, 5, 6, 8}));
+    CHECK(shows({1, 2, 5, 6}));
     CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 2 && group == "RaC3");
     w.press(vn::kR2);
     w.loaded();
@@ -311,6 +311,10 @@ void test_groups() {
     w.set(vn::kCursor, 1);
     w.buy();  // this one sells no ammo
     CHECK(w.shop.page == 3 && shows({3}));
+    w.loaded();
+    w.press(vn::kR2);
+    CHECK(shows({4, 8}));
+    CHECK(w.shop.page_shown(w.mod, &page, &pages, &group) && page == 4 && group.empty());
 
     // Its ammo is now the first entry of all, but its group keeps its place.
     World two(8, 0, 2, 0, [](int i) { return i == 1 ? "First" : "Second"; });
@@ -326,19 +330,22 @@ void test_groups() {
     CHECK(two.shop.page == 3 && two.shop.entry[0] == 2 && two.kind(0) == 1);
 }
 
-// A group with more than a page's entries goes on to the next, and the rest fills that one up.
+// A group with more than a page's entries goes on to the next, which has nothing else on it.
 void test_long_group() {
     World w(8, 70, 0, 0, [](int i) { return i <= 65 ? "Big" : i <= 68 ? "Small" : ""; });
     w.open();
-    CHECK(w.shop.pages() == 4);
+    CHECK(w.shop.pages() == 5);
     w.press(vn::kR2);
     w.loaded();
     CHECK(w.count() == 64);
     w.press(vn::kR2);
     w.loaded();
-    CHECK(w.count() == 3 && w.shop.entry[0] == 65 && w.shop.entry[1] == 69 && w.shop.entry[2] == 70);
+    CHECK(w.count() == 1 && w.shop.entry[0] == 65);
     w.press(vn::kR2);
+    w.loaded();
     CHECK(w.count() == 3 && w.shop.entry[0] == 66);
+    w.press(vn::kR2);
+    CHECK(w.count() == 2 && w.shop.entry[0] == 69);
 }
 
 }  // namespace

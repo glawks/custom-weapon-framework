@@ -2,7 +2,7 @@
 //
 // A weapon may name a page group. Weapons of one group share pages, whichever mods they come from:
 // a group starts a page of its own and goes on to the next when it is full. Weapons without a group
-// fill the room left on those pages, first page first, and only then take pages of their own.
+// have pages of their own after the groups', so a group's page shows nothing else.
 #pragma once
 
 #include <algorithm>
@@ -60,17 +60,12 @@ inline std::vector<GroupPage> pages_by_group(const std::vector<std::string_view>
         (group == groups.end() ? loose : group->items).push_back(i);
     }
     std::vector<GroupPage> pages;
+    groups.push_back({"", "", std::move(loose)});
     for (const Group& g : groups)
         for (std::size_t i = 0; i < g.items.size(); ++i) {
             if (i % per_page == 0) pages.push_back({g.name, {}});
             pages.back().items.push_back(g.items[i]);
         }
-    std::size_t page = 0;
-    for (const std::size_t i : loose) {
-        while (page < pages.size() && pages[page].items.size() >= per_page) ++page;
-        if (page == pages.size()) pages.emplace_back();
-        pages[page].items.push_back(i);
-    }
     return pages;
 }
 
