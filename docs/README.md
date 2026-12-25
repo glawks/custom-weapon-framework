@@ -33,7 +33,12 @@ Everything researched or decided for the prototype, as Markdown. New findings ar
 - [25-eqs-integration.md](25-eqs-integration.md): custom weapons on EQS wheels: framework slot service (0.53.0), EQS branch, risks, test steps
 - [26-native-hud.md](26-native-hud.md): the game's own weapon box for a custom weapon in hand (0.54.0)
 - [27-ammo-drops-plan.md](27-ammo-drops-plan.md): custom weapons in the crates' ammo drops (0.55-0.56: credit, named message, drops for weapons not in hand, `pickup_ammo`)
+- [28-icons-in-mod-memory.md](28-icons-in-mod-memory.md): the icon slots in OpenRAC's mod memory, and icon swapping past 24 weapons (0.64.0)
+- [29-vendor-pages.md](29-vendor-pages.md): pages at the vendor: the game's list first, custom weapons after it
+- [30-icon-size.md](30-icon-size.md): why custom icons were blurry, what larger ones cost in mod memory, and how to try them (0.67.0)
 - [MODDING-GUIDE.md](MODDING-GUIDE.md): how to make a custom weapon for the framework (for other modders)
+- [31-page-groups.md](31-page-groups.md): weapon mods sharing a named page on the menus and at the vendor
+- [releases/](releases/): what is new in a release, put in its GitHub release notes by the workflow
 - [../CHANGELOG.md](../CHANGELOG.md): release changes; 0.57.0 renamed the framework to Custom Weapon Framework (`custom-weapon-framework`), added Developer mode and the release workflow
 | [research/registry-investigation.md](research/registry-investigation.md) | The first investigation: can RaC2 have an independent custom weapon registry |
 | [research/framework-design.md](research/framework-design.md) | The framework architecture design (services, proxies, EQS contract, roadmap) |

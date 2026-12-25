@@ -82,8 +82,12 @@ struct WeaponDef {
     std::int32_t ammo_price = 0;
     // 0.24.0: bolts to buy the weapon at the vendor's custom page; 0 not sold there.
     std::int32_t price = 0;
-    std::int32_t vendor_planet = 0;  // RaC2 level id: sold once visited; 0 from the start
+    std::int32_t vendor_planet = 0;  // RaC2 level id: sold once it or a later one is visited; 0 from the start
     std::int32_t pickup_ammo = 0;    // 0.56.0: rounds in a crate's ammo pickup; 0 = an eighth of the cap
+
+    // 0.68.0: the page group it shares menu and vendor pages with ("" none; core/page_groups.hpp):
+    // up to 24 printable ASCII characters.
+    std::string page_group;
 
     // ---- a model of its own (since phase 4b) ----
     // A mesh the backend shows in place of the presentation's held model ("" for none): a path
@@ -95,6 +99,24 @@ struct WeaponDef {
     float model_scale = 1.0f;
     float model_offset[3] = {0.0f, 0.0f, 0.0f};
     float model_rotation[3] = {0.0f, 0.0f, 0.0f};
+    // 0.59.0: a model for each level ("" or missing: `model`) and its scale, times model_scale
+    // (missing: 1).
+    std::vector<std::string> level_model;
+    std::vector<float> level_model_scale;
+
+    // 0.60.0: a name for each level ("" or missing: `name`).
+    std::vector<std::string> level_name;
+    const std::string& name_at(std::size_t level) const {
+        return level >= 1 && level <= level_name.size() && !level_name[level - 1].empty() ? level_name[level - 1] : name;
+    }
+
+    // The model at a level (1 up) and its scale.
+    const std::string& model_at(std::size_t level) const {
+        return level >= 1 && level <= level_model.size() && !level_model[level - 1].empty() ? level_model[level - 1] : model;
+    }
+    float model_scale_at(std::size_t level) const {
+        return level >= 1 && level <= level_model_scale.size() ? model_scale * level_model_scale[level - 1] : model_scale;
+    }
 
     // ---- 0.28.0: a model for menus only (the vendor's preview); "" uses `model` ----
     std::string menu_model;

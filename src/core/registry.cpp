@@ -1,4 +1,5 @@
 #include "core/registry.hpp"
+#include "core/page_groups.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -147,16 +148,26 @@ Result Registry::validate(std::string_view caller_mod, const WeaponDef& d) {
     if (d.level_presentation.size() > levels) return Result::InvalidField;
     if (!std::isfinite(d.xp_scale) || d.xp_scale < 0.0f || d.xp_scale > kMaxXpScale) return Result::InvalidField;
     if (d.ammo_price < 0 || (d.ammo_price > 0 && d.max_ammo == 0)) return Result::InvalidField;
-    // Model.
-    if (d.model.size() > kMaxIcon || !printable(d.model)) return Result::InvalidField;
-    if (!d.model.empty()) {
-        const std::string_view m = d.model;
-        if (m.size() < 5 || m.substr(m.size() - 4) != ".glb" || m.front() == '/' || m.find("..") != std::string_view::npos ||
-            m.find('\\') != std::string_view::npos) {
-            return Result::InvalidField;
-        }
+    if (d.level_name.size() > levels) return Result::InvalidField;
+    for (const std::string& n : d.level_name) {
+        if (n.size() > kMaxName || !printable(n)) return Result::InvalidField;
     }
-    if (!std::isfinite(d.model_scale) || d.model_scale <= 0.0f || d.model_scale > 100.0f) return Result::InvalidField;
+    if (!valid_page_group(d.page_group)) return Result::InvalidField;
+    // Model.
+    const auto good_model = [](std::string_view m) {
+        return m.empty() || (m.size() <= kMaxIcon && printable(m) && m.size() >= 5 && m.substr(m.size() - 4) == ".glb" &&
+                             m.front() != '/' && m.find("..") == std::string_view::npos &&
+                             m.find('\\') == std::string_view::npos);
+    };
+    const auto good_scale = [](float s) { return std::isfinite(s) && s > 0.0f && s <= 100.0f; };
+    if (!good_model(d.model) || !good_scale(d.model_scale)) return Result::InvalidField;
+    if (d.level_model.size() > levels || d.level_model_scale.size() > levels) return Result::InvalidField;
+    for (const std::string& m : d.level_model) {
+        if (!good_model(m)) return Result::InvalidField;
+    }
+    for (std::size_t i = 0; i < d.level_model_scale.size(); ++i) {
+        if (!good_scale(d.level_model_scale[i]) || !good_scale(d.model_scale_at(i + 1))) return Result::InvalidField;
+    }
     for (int i = 0; i < 3; ++i) {
         if (!std::isfinite(d.model_offset[i]) || std::fabs(d.model_offset[i]) > 10.0f) return Result::InvalidField;
         if (!std::isfinite(d.model_rotation[i]) || std::fabs(d.model_rotation[i]) > 360.0f) return Result::InvalidField;
@@ -211,6 +222,12 @@ const WeaponDef* Registry::def(Handle h) const {
 const WeaponState* Registry::state(Handle h) const {
     const Entry* e = entry(h);
     return e ? &e->state : nullptr;
+}
+
+std::vector<std::string_view> Registry::page_groups() const {
+    std::vector<std::string_view> groups;
+    for (const Entry& e : m_weapons) groups.push_back(e.def.page_group);
+    return groups;
 }
 
 const std::string& Registry::owner_mod(Handle h) const {
@@ -271,6 +288,28 @@ std::int32_t Registry::cap(const Entry& e) {
 std::int32_t Registry::max_ammo(Handle h) const {
     const Entry* e = entry(h);
     return e ? cap(*e) : 0;
+}
+
+const std::string& Registry::name(Handle h) const {
+    static const std::string none;
+    const Entry* e = entry(h);
+    return e ? e->def.name_at(e->state.level) : none;
+}
+
+std::uint32_t Registry::level_count(Handle h) const {
+    const Entry* e = entry(h);
+    return e ? 1 + static_cast<std::uint32_t>(e->def.level_xp.size()) : 0;
+}
+
+std::string Registry::name_with_level(Handle h) const {
+    const Entry* e = entry(h);
+    if (!e) return {};
+    const std::size_t level = e->state.level;
+    const std::string& shown = e->def.name_at(level);
+    const bool own = level >= 1 && level <= e->def.level_name.size() && !e->def.level_name[level - 1].empty();
+    if (own || e->def.level_xp.empty()) return shown;
+    const std::string both = shown + " V" + std::to_string(level);
+    return both.size() <= kMaxName ? both : shown;
 }
 
 std::uint32_t Registry::presentation(Handle h) const {

@@ -20,9 +20,15 @@
 // entry is under the cursor those are that weapon's (the backend's ammo sync paused). After a
 // purchase the game rebuilds the list; the rise in ammo[33] is then credited to the weapon. Leaving
 // the entry or the vendor puts row 33 and ammo[33] back.
+//
+// 0.66.0, pages (docs/29): the 64 entries are one page. Page 1 is the game's own list as it built
+// it; the custom weapons (first the ammo of the owned ones, then those for sale) start on page 2 and
+// take as many pages as they need. L2/R2 write another page into the entries while the shop is open.
+// 0.68.0: weapons that name a page group share pages (core/page_groups.hpp).
 #pragma once
 #include <openrac/mod.hpp>
 
+#include "core/page_groups.hpp"
 #include "core/registry.hpp"
 #include "backend/rac2/proxy_backend.hpp"
 #include "backend/rac2/discs.hpp"
@@ -35,11 +41,29 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 namespace vendor_native {
 
 constexpr int kProxy = orw::rac2::ProxyBackend::kProxyId;
 constexpr std::int32_t kTextSlot = 0x7F10;
+constexpr int kPageRows = 64;  // the vendor state's entries
+constexpr std::uint16_t kL2 = 0x0100, kR2 = 0x0200;
+
+// The vendor state's fields (decomp g_vendor_menu_state; the same on all three discs).
+constexpr std::uint32_t kPhase = 0x00;      // 0 opening, 1 up, 2 closing
+constexpr std::uint32_t kOwner = 0x28;      // the vendor's moby, for its sounds
+constexpr std::uint32_t kMode = 0x50;       // 0 weapons, 1 ship parts, 2 mods, 3 armour
+constexpr std::uint32_t kSlide = 0x6C;      // the icon row's slide, in pixels
+constexpr std::uint32_t kCursor = 0x80;
+constexpr std::uint32_t kDialog = 0x84;     // the purchase dialog, 0 none
+constexpr std::uint32_t kModelShown = 0x88;
+constexpr std::uint32_t kModelLoading = 0x8C;
+constexpr std::uint32_t kModelFade = 0x90;  // 0 in, 1 out, 2 shown, 3 gone (then the next is loaded)
+constexpr std::uint32_t kRows = 0x140, kRowSize = 0x18;
+constexpr std::uint32_t kCount = 0x740;
 
 struct Vendor {
     using TextById = std::int32_t (*)(std::int32_t);
@@ -61,7 +85,102 @@ struct Vendor {
     static std::uint32_t state(openrac::Mod& mod) { return mod.relocate(orw::rac2::ui().vendor_state); }
     static bool open(openrac::Mod& mod) {
         const std::uint32_t mode = mod.relocate(orw::rac2::ui().game_mode);
-        return valid(mode) && mod.memory().read<std::int32_t>(mode) == 5;
+        const std::uint32_t v = state(mod);
+        return valid(mode) && valid(v) && mod.memory().read<std::int32_t>(mode) == 5 &&
+               mod.memory().read<std::int32_t>(v + kMode) == 0;  // the weapons vendor, not the armour one
+    }
+
+    // ---- 0.66.0: pages ----
+    using Row = std::array<std::int32_t, 6>;  // item, kind (1 ammo), class, price text, marked, upgrade
+    struct Offer {
+        orw::Handle weapon;
+        Row row;
+    };
+    std::vector<Row> stock;     // page 1: the game's own list, as it last built it
+    struct OfferPage {
+        std::string group;  // "" for none
+        std::vector<Offer> offers;
+    };
+    std::vector<OfferPage> custom;  // the custom weapons' entries, page 2 on
+    std::vector<int> cursors;   // where the cursor was on each page this visit, -1 not seen yet
+    int page = 1;
+    int want_turn = 0;          // a turn asked for, waiting for the preview's model to load
+    std::uint16_t last_pad = 0xFFFF, pad_pressed = 0;
+    std::function<void(std::uint32_t owner)> move_sound;  // the vendor's cursor sound (main.cpp)
+
+    int pages() const { return 1 + static_cast<int>(custom.size()); }
+    // Page 1, but not when the game has nothing to sell: its screen cannot show an empty list.
+    int first_page() const { return stock.empty() && !custom.empty() ? 2 : 1; }
+
+    // The page shown, how many there are and the page's group; false when the shop is not up.
+    bool page_shown(openrac::Mod& mod, int* shown_page, int* page_count, std::string* group = nullptr) const {
+        if (!open(mod) || mod.memory().read<std::int32_t>(state(mod) + kPhase) != 1) return false;
+        *shown_page = page;
+        *page_count = pages();
+        if (group) *group = page >= 2 && page <= pages() ? custom[static_cast<std::size_t>(page - 2)].group : "";
+        return true;
+    }
+    // Pad callback: notes L2/R2 going down (`buttons` active low). The vendor has no use for them.
+    void pad(std::uint16_t buttons) {
+        const auto down = static_cast<std::uint16_t>(~buttons);
+        pad_pressed |= static_cast<std::uint16_t>(down & last_pad & (kL2 | kR2));
+        last_pad = buttons;
+    }
+    // Writes the page into the vendor's entries.
+    void write_page(openrac::Mod& mod) {
+        const auto mem = mod.memory();
+        const std::uint32_t v = state(mod);
+        entry.fill(orw::kNoWeapon);
+        // Never more than kPageRows: build() makes the pages that size.
+        const std::vector<Offer>* offers = page < 2 ? nullptr : &custom[static_cast<std::size_t>(page - 2)].offers;
+        const std::size_t n = offers ? offers->size() : stock.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const Row& row = offers ? (*offers)[i].row : stock[i];
+            if (offers) entry[i] = (*offers)[i].weapon;
+            const std::uint32_t at = v + kRows + kRowSize * static_cast<std::uint32_t>(i);
+            for (std::uint32_t w = 0; w < row.size(); ++w) mem.write<std::int32_t>(at + 4 * w, row[w]);
+        }
+        mem.write<std::int32_t>(v + kCount, static_cast<std::int32_t>(n));
+    }
+    // Once a tick, before update(): L2/R2 (or the page keys) turn the page. `keys` is -1, 0 or 1.
+    void turn_pages(openrac::Mod& mod, int keys) {
+        const std::uint16_t p = pad_pressed;
+        pad_pressed = 0;
+        const auto mem = mod.memory();
+        const std::uint32_t v = state(mod);
+        int shown_page = 1, count = 1;
+        // Not with the purchase dialog up: it is about the entry under the cursor.
+        if (!page_shown(mod, &shown_page, &count) || mem.read<std::int32_t>(v + kDialog) != 0) {
+            want_turn = 0;
+            return;
+        }
+        if ((p & kL2) || keys < 0) want_turn = -1;
+        if ((p & kR2) || keys > 0) want_turn = 1;
+        if (want_turn == 0) return;
+        const int to = page + want_turn;
+        if (to < first_page() || to > count) {
+            want_turn = 0;
+            return;
+        }
+        // While a model loads the game goes back to its entry for the class it is loading
+        // (BindVendorPreviewModel), so the entries stay as they are until it is in.
+        if (mem.read<std::int32_t>(v + kModelLoading) != 0) return;
+        want_turn = 0;
+        cursors.resize(static_cast<std::size_t>(std::max(count, page)) + 1, -1);
+        cursors[static_cast<std::size_t>(page)] = mem.read<std::int32_t>(v + kCursor);
+        page = to;
+        write_page(mod);
+        // A page not seen yet opens in its middle, as the game opens the shop.
+        const int n = mem.read<std::int32_t>(v + kCount), seen = cursors[static_cast<std::size_t>(page)];
+        const int at = seen >= 0 ? std::min(seen, n - 1) : n / 2;
+        // The rest is what the game does when the cursor moves (decomp UpdateShopMenuInput): the
+        // shown model fades out, and the one now under the cursor is loaded when it is gone.
+        mem.write<std::int32_t>(v + kCursor, at);
+        mem.write<std::int32_t>(v + kSlide, 0);
+        if (mem.read<std::int32_t>(v + kModelShown) != 0) mem.write<std::int32_t>(v + kModelFade, 1);
+        if (move_sound) move_sound(mem.read<std::uint32_t>(v + kOwner));
+        log("vendor: page " + std::to_string(page) + "/" + std::to_string(count) + ", " + std::to_string(n) +
+            " entries, cursor " + std::to_string(at));
     }
 
     // Ours under the cursor, else 0; `kind` (0 the weapon, 1 its ammo) when given.
@@ -371,8 +490,9 @@ struct Vendor {
         const std::uint32_t w08 = backend.proxy_row_u32(0x08), w44 = backend.proxy_row_u32(0x44);
         if (static_cast<std::int32_t>(w08) != static_cast<std::int16_t>(w44 >> 16)) return;  // ids differ: text() tells them apart
         const orw::WeaponDef* d = registry.def(h);
-        if (slot_text(mod, 0, d->name) == 0) return;
-        const std::string t = name_open ? std::string(1, name_open) + d->name + std::string(1, name_close) : d->name;
+        const std::string& name = registry.name(h);
+        if (slot_text(mod, 0, name) == 0) return;
+        const std::string t = name_open ? std::string(1, name_open) + name + std::string(1, name_close) : name;
         if (slot_text(mod, 1, t + ": " + d->description) == 0) return;
         saved_08 = w08;
         saved_44 = w44;
@@ -396,66 +516,74 @@ struct Vendor {
         if (want != orw::kNoWeapon) show_ammo(registry, backend, want);
     }
 
-    // After the game's Vendor_BuildList: add each custom weapon for sale.
     // Before the game's Vendor_BuildList (it runs after each purchase): credit bought rounds.
     void before_build(orw::Registry& registry, orw::rac2::ProxyBackend& backend) { credit_ammo(registry, backend); }
 
+    // 0.37.0: a weapon with a planet is for sale once the player has been there (the game's visited
+    // flags). 0.66.2: a later planet of the story counts too, for a save that skipped the weapon's own.
+    // Levels 0 to 20 are the story in order; one past them counts only for itself.
+    static bool reached(const openrac::Mod& mod, std::int32_t planet) {
+        constexpr std::int32_t kLastStoryLevel = 20;  // Yeedil
+        if (planet <= 0 || planet >= 64) return true;
+        for (std::int32_t level = planet; level <= std::max(planet, kLastStoryLevel); ++level)
+            if (mod.memory().read<std::uint8_t>(orw::rac2::ui().visited + static_cast<std::uint32_t>(level)) != 0) return true;
+        return false;
+    }
+
+    // After it: the game's list is page 1, the custom weapons' entries the pages after it.
     void build(openrac::Mod& mod, const orw::Registry& registry, const orw::rac2::ProxyBackend& backend) {
-        entry.fill(orw::kNoWeapon);
         const auto mem = mod.memory();
         const std::uint32_t v = state(mod);
+        entry.fill(orw::kNoWeapon);
+        stock.clear();
+        custom.clear();
         if (!valid(v)) return;
-        int n = mem.read<std::int32_t>(v + 0x740);
-        if (n < 0 || n > 64) return;
-        const std::int32_t price_text = n > 0 ? mem.read<std::int32_t>(v + 0x140 + 12) : 3291;
-        std::string added;
-        // 0.27.0: ammo entries after the game's last ammo entry (the game's later ones move down).
-        int at = 0;
-        std::int32_t ammo_text = price_text;
+        const int n = mem.read<std::int32_t>(v + kCount);
+        if (n < 0 || n > kPageRows) return;
+        std::int32_t price_text = 3291;
         for (int i = 0; i < n; ++i) {
-            const std::uint32_t e = v + 0x140u + 0x18u * static_cast<std::uint32_t>(i);
-            if (mem.read<std::int32_t>(e + 4) == 1) {
-                at = i + 1;
-                ammo_text = mem.read<std::int32_t>(e + 12);
-            }
+            Row row{};
+            const std::uint32_t at = v + kRows + kRowSize * static_cast<std::uint32_t>(i);
+            for (std::uint32_t w = 0; w < row.size(); ++w) row[w] = mem.read<std::int32_t>(at + 4 * w);
+            if (i == 0) price_text = row[3];
+            stock.push_back(row);
         }
-        for (orw::Handle h = 1; h <= registry.size() && n < 64; ++h) {
-            if (!sells_ammo(registry, h)) continue;
-            for (int i = n; i > at; --i) {  // move entries at..n-1 down one
-                const std::uint32_t to = v + 0x140u + 0x18u * static_cast<std::uint32_t>(i);
-                for (std::uint32_t w = 0; w < 0x18; w += 4) mem.write<std::int32_t>(to + w, mem.read<std::int32_t>(to - 0x18 + w));
-                entry[i] = entry[i - 1];
-            }
-            const std::uint32_t e = v + 0x140u + 0x18u * static_cast<std::uint32_t>(at);
-            mem.write<std::int32_t>(e, kProxy);
-            mem.write<std::int32_t>(e + 4, 1);
-            mem.write<std::int32_t>(e + 8, backend.look_class(registry, h));
-            mem.write<std::int32_t>(e + 12, ammo_text);
-            mem.write<std::int32_t>(e + 16, 0);
-            mem.write<std::int32_t>(e + 20, 0);
-            entry[at] = h;
-            added += (added.empty() ? "" : ", ") + registry.def(h)->id + " ammo at " + std::to_string(at);
-            ++at;
-            ++n;
-        }
-        for (orw::Handle h = 1; h <= registry.size() && n < 64; ++h) {
+        std::vector<Offer> offers;
+        std::vector<std::string_view> groups;
+        const auto offer = [&](orw::Handle h, std::int32_t kind) {
+            offers.push_back({h, {kProxy, kind, backend.look_class(registry, h), price_text, 0, 0}});
+            groups.push_back(registry.def(h)->page_group);
+        };
+        // Ammo first, then the weapons for sale, as in the game's list.
+        for (orw::Handle h = 1; h <= registry.size(); ++h)
+            if (sells_ammo(registry, h)) offer(h, 1);
+        const std::size_t ammo = offers.size();
+        for (orw::Handle h = 1; h <= registry.size(); ++h) {
             if (registry.state(h)->owned || registry.def(h)->price <= 0) continue;
-            // 0.37.0: from its planet on, as the base game adds weapons (visited flags 0x1A7BC8).
-            const std::int32_t planet = registry.def(h)->vendor_planet;
-            if (planet > 0 && planet < 64 && mem.read<std::uint8_t>(orw::rac2::ui().visited + static_cast<std::uint32_t>(planet)) == 0) continue;
-            const std::uint32_t e = v + 0x140u + 0x18u * static_cast<std::uint32_t>(n);
-            mem.write<std::int32_t>(e, kProxy);
-            mem.write<std::int32_t>(e + 4, 0);
-            mem.write<std::int32_t>(e + 8, backend.look_class(registry, h));
-            mem.write<std::int32_t>(e + 12, price_text);
-            mem.write<std::int32_t>(e + 16, 0);
-            mem.write<std::int32_t>(e + 20, 0);
-            entry[n] = h;
-            added += (added.empty() ? "" : ", ") + registry.def(h)->id + " at " + std::to_string(n);
-            ++n;
+            if (reached(mod, registry.def(h)->vendor_planet)) offer(h, 0);
         }
-        mem.write<std::int32_t>(v + 0x740, n);
-        if (!added.empty()) log("vendor: added " + added);
+        for (const orw::GroupPage& p : orw::pages_by_group(groups, registry.page_groups(), kPageRows)) {
+            custom.push_back({p.group, {}});
+            for (const std::size_t i : p.items) custom.back().offers.push_back(offers[i]);
+        }
+        // The game builds the list as the shop opens (its state just cleared) and after a purchase.
+        const bool opening = mem.read<std::int32_t>(v + kPhase) != 1;
+        if (opening) {
+            page = 1;
+            want_turn = 0;
+            bought = orw::kNoWeapon;
+            cursors.clear();
+        }
+        page = std::clamp(page, first_page(), pages());
+        write_page(mod);
+        if (!opening) {  // a purchase can leave the page shorter, or gone
+            const int left = mem.read<std::int32_t>(v + kCount);
+            mem.write<std::int32_t>(v + kCursor, std::clamp(mem.read<std::int32_t>(v + kCursor), 0, std::max(0, left - 1)));
+        }
+        if (!offers.empty())
+            log("vendor: " + std::to_string(stock.size()) + " of the game's entries, custom: " + std::to_string(ammo) +
+                " ammo, " + std::to_string(offers.size() - ammo) + " for sale; page " + std::to_string(page) + "/" +
+                std::to_string(pages()));
     }
 
     // Vendor_Price: ours under the cursor costs its price.
@@ -528,6 +656,7 @@ struct Vendor {
         const auto name_id = static_cast<std::int16_t>(names & 0xFFFF);  // +0x48
         const auto text_id = static_cast<std::int16_t>(texts >> 16);     // +0x46 (decomp PreviewInfo.text)
         const orw::WeaponDef* d = registry.def(h);
+        const std::string& name = registry.name(h);
         // 0.52.1: PAL showed the description in the name box too: which ids the vendor asks while
         // our entry is under the cursor, once each (16 at most).
         if (asked_logged.size() < 16 && asked_logged.insert(id | (drawing ? 0x100000 : 0)).second) {
@@ -537,9 +666,9 @@ struct Vendor {
                           static_cast<unsigned>(text_id & 0xFFFF), static_cast<unsigned>(got));
             if (log) log(b);
         }
-        if (id == name_id) return slot_text(mod, 0, d->name);
+        if (id == name_id) return slot_text(mod, 0, name);
         if (id == text_id) {
-            std::string t = name_open ? std::string(1, name_open) + d->name + std::string(1, name_close) : d->name;
+            std::string t = name_open ? std::string(1, name_open) + name + std::string(1, name_close) : name;
             return slot_text(mod, 1, t + ": " + d->description);
         }
         return got;
@@ -601,11 +730,16 @@ struct Vendor {
     }
 
     // Item_Give(33) while ours is under the cursor: the purchase. Returns true when handled.
+    // 0.66.1: the game then equips item 33 (take_bought), which does not say which weapon it is.
+    orw::Handle bought = orw::kNoWeapon;
+    orw::Handle take_bought() { return std::exchange(bought, orw::kNoWeapon); }
     bool give(openrac::Mod& mod, orw::Registry& registry, std::int32_t id) {
         if (id != kProxy) return false;
         const orw::Handle h = weapon_at_cursor(mod);
         if (h == orw::kNoWeapon) return false;
-        log("vendor: bought " + registry.def(h)->id + ": " + orw::to_string(registry.grant(h)));
+        const orw::Result r = registry.grant(h);
+        log("vendor: bought " + registry.def(h)->id + ": " + orw::to_string(r));
+        bought = r == orw::Result::Ok ? h : orw::kNoWeapon;
         return true;
     }
 };

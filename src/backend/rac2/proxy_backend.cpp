@@ -74,6 +74,7 @@ void ProxyBackend::prepare_row(const Registry& registry, Handle h) {
     const int from = look_row(look);
     m_engine.copy_table_row(from, kProxyId);
     m_menu_bound = false;  // 0.52.7: a real bind
+    m_lent_row.clear();
     m_engine.set_row_u32(kProxyId, record::kExists, 0);
     m_engine.set_row_u16(kProxyId, record::kNext, 0);
     m_engine.set_row_u16(kProxyId, record::kPrev, 0);
@@ -399,7 +400,7 @@ void ProxyBackend::tick(Registry& registry) {
 
 // ---- the weapon's own model ----
 
-void ProxyBackend::model_matrix(const WeaponDef& def, float out[16]) {
+void ProxyBackend::model_matrix(const WeaponDef& def, float out[16], std::size_t level) {
     constexpr float kRad = 3.14159265358979f / 180.0f;
     const float cx = std::cos(def.model_rotation[0] * kRad), sx = std::sin(def.model_rotation[0] * kRad);
     const float cy = std::cos(def.model_rotation[1] * kRad), sy = std::sin(def.model_rotation[1] * kRad);
@@ -410,7 +411,7 @@ void ProxyBackend::model_matrix(const WeaponDef& def, float out[16]) {
         {sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx},
         {-sy, cy * sx, cy * cx},
     };
-    const float k = def.model_scale;
+    const float k = def.model_scale_at(level);
     for (int col = 0; col < 3; ++col) {
         for (int row = 0; row < 3; ++row) out[col * 4 + row] = r[row][col] * k;
         out[col * 4 + 3] = 0.0f;
@@ -439,6 +440,7 @@ void ProxyBackend::update_model(const Registry& registry, int hand) {
         // A new load: the props and the held moby went with the last one.
         m_prop_loads = loads;
         m_prop = -1;
+        m_props.clear();
         m_prop_failed = false;
         m_prop_shown = false;
         m_prop_on = 0;
@@ -446,33 +448,38 @@ void ProxyBackend::update_model(const Registry& registry, int hand) {
         m_attach_refused = false;
     }
     const WeaponDef* def = m_bound != kNoWeapon ? registry.def(m_bound) : nullptr;
-    const bool want = def != nullptr && !def->model.empty() && hand == kProxyId && m_phase == Phase::Idle &&
+    const std::size_t level = def != nullptr ? registry.state(m_bound)->level : 1;
+    const std::string model = def != nullptr ? def->model_at(level) : std::string();
+    const bool want = !model.empty() && hand == kProxyId && m_phase == Phase::Idle &&
                       registry.active() == m_bound && m_engine.held_moby() != 0 &&
                       static_cast<std::uint32_t>(m_engine.held_class()) == m_engine.row_u32(kProxyId, record::kClass);
     if (!want) {
         drop_model();
         return;
     }
-    if (m_prop >= 0 && m_prop_model != def->model) {
+    if (m_prop_model != model) {
+        // Another weapon's or level's: its prop is kept, hidden, for when it is wanted again.
         drop_model();
         m_prop = -1;
         m_prop_failed = false;
     }
     if (m_prop < 0) {
         if (m_prop_failed) return;
-        m_prop_model = def->model;
-        m_prop = m_engine.prop_create(def->model);
+        m_prop_model = model;
+        const auto made = m_props.find(model);
+        m_prop = made != m_props.end() ? made->second : m_engine.prop_create(model);
         if (m_prop < 0) {
             m_prop_failed = true;
-            logf("model %s refused (%d): %s keeps its stock look this level", def->model.c_str(), m_prop,
+            logf("model %s refused (%d): %s keeps its stock look this level", model.c_str(), m_prop,
                  def->id.c_str());
             return;
         }
-        logf("model %s made (prop %d)", def->model.c_str(), m_prop);
+        if (made == m_props.end()) logf("model %s made (prop %d)", model.c_str(), m_prop);
+        m_props[model] = m_prop;
     }
     const std::uint32_t held = m_engine.held_moby();
     float offset[16];
-    model_matrix(*def, offset);
+    model_matrix(*def, offset, level);
     if (m_prop_shown && held == m_prop_on && m_prop_for == m_bound &&
         std::equal(offset, offset + 16, m_prop_offset)) {
         return;
@@ -496,7 +503,7 @@ void ProxyBackend::update_model(const Registry& registry, int hand) {
     m_prop_on = held;
     m_prop_for = m_bound;
     std::copy(offset, offset + 16, m_prop_offset);
-    logf("model %s in the hand of %s (held class %d)", def->model.c_str(), def->id.c_str(), m_engine.held_class());
+    logf("model %s in the hand of %s (held class %d)", model.c_str(), def->id.c_str(), m_engine.held_class());
 }
 
 void ProxyBackend::reset() {
@@ -1070,14 +1077,44 @@ Handle ProxyBackend::wheel_names(const Registry& registry, bool open, int hover,
 bool ProxyBackend::bind_for_menu(const Registry& registry, Handle h) {
     if (!m_enabled || !registry.valid(h) || m_engine.level() < 0 || !m_engine.row_ready(kProxyId)) return false;
     if (m_bound != kNoWeapon) return true;
-    if (m_phase != Phase::Idle || m_engine.hand() == kProxyId) return false;
+    if (m_phase != Phase::Idle || m_engine.hand() == kProxyId) return lend_row(registry, h);
     prepare_row(registry, h);
     m_menu_bound = true;
     logf("%s bound so the pause menu's page 2 shows", registry.def(h)->id.c_str());
     return true;
 }
 
+// The row is filled but nothing is bound, so the switch or restore under way goes on as before. The
+// held class stays the row's own: it is what the game has in hand.
+bool ProxyBackend::lend_row(const Registry& registry, Handle h) {
+    if (!m_lent_row.empty()) return true;
+    std::vector<std::uint32_t> was(kRecordSize / 4);
+    for (std::size_t i = 0; i < was.size(); ++i)
+        was[i] = m_engine.row_u32(kProxyId, static_cast<std::uint32_t>(4 * i));
+    m_lent_owned = m_engine.owned(kProxyId);
+    m_lent_loads = m_engine.loads();
+    m_engine.copy_table_row(look_row(registry.presentation(h)), kProxyId);
+    m_engine.set_row_u32(kProxyId, record::kExists, was[record::kExists / 4]);
+    m_engine.set_row_u32(kProxyId, record::kClass, was[record::kClass / 4]);
+    m_engine.set_row_u16(kProxyId, record::kNext, 0);
+    m_engine.set_row_u16(kProxyId, record::kPrev, 0);
+    m_engine.set_owned(kProxyId, true);
+    m_lent_row = std::move(was);
+    logf("row %d filled for the pause menu's page 2 (hand %d, nothing bound yet)", kProxyId, m_engine.hand());
+    return true;
+}
+
 void ProxyBackend::unbind_menu() {
+    if (!m_lent_row.empty()) {
+        // A level load since has written the row again: nothing to put back.
+        if (m_engine.loads() == m_lent_loads && m_engine.level() >= 0) {
+            for (std::size_t i = 0; i < m_lent_row.size(); ++i)
+                m_engine.set_row_u32(kProxyId, static_cast<std::uint32_t>(4 * i), m_lent_row[i]);
+            m_engine.set_owned(kProxyId, m_lent_owned);
+        }
+        m_lent_row.clear();
+        return;
+    }
     if (!m_menu_bound) return;
     m_menu_bound = false;
     if (m_bound == kNoWeapon || m_phase != Phase::Idle || m_engine.hand() == kProxyId) return;

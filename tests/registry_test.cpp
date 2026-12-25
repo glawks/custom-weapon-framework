@@ -1,9 +1,11 @@
 // Host unit tests for the engine-free registry (src/core). No SDK, no game.
+#include "core/page_groups.hpp"
 #include "core/registry.hpp"
 
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -427,6 +429,63 @@ void test_model_validation() {
         CHECK_EQ_R(Registry::validate("orw-test", d), Result::InvalidField);
     }
     d.model = "m.glb";
+    // A model for each level, no more than the levels there are.
+    d.level_model = {"", "m2.glb"};
+    d.level_model_scale = {1.0f, 2.0f};
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == (d.level_xp.empty() ? Result::InvalidField : Result::Ok));
+    d.level_xp = {10};
+    d.level_max_ammo.clear();
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::Ok);
+    CHECK(d.model_at(1) == "m.glb" && d.model_at(2) == "m2.glb" && d.model_at(3) == "m.glb");
+    CHECK(d.model_scale_at(2) == 2.0f * d.model_scale_at(1));
+    d.level_model[1] = "../m2.glb";
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    d.level_model[1] = "m2.glb";
+    d.level_model_scale[1] = 0.0f;
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    d.level_model.clear();
+    d.level_model_scale.clear();
+    // A name for each level.
+    d.level_name = {"", "Second"};
+    {
+        Registry r;
+        Handle h = orw::kNoWeapon;
+        CHECK(r.register_weapon("orw-test", d, &h) == Result::Ok);
+        CHECK(r.name(h) == d.name && r.name(h + 1).empty());
+        CHECK(r.grant(h) == Result::Ok && r.add_xp(h, 10) == Result::Ok);
+        CHECK(r.name(h) == "Second" && r.def(h)->name == d.name);
+        CHECK(r.name_with_level(h) == "Second");  // a level's own name needs no number
+        CHECK(r.level_count(h) == 2 && r.level_count(h + 1) == 0);
+    }
+    for (const std::string& bad : {std::string(41, 'x'), std::string("two\nlines")}) {
+        d.level_name[1] = bad;
+        CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    }
+    d.level_name = {"", "", "Third"};
+    CHECK(Registry().register_weapon("orw-test", d, nullptr) == Result::InvalidField);
+    d.level_name.clear();
+    {
+        Registry r;
+        Handle h = orw::kNoWeapon;
+        CHECK(r.register_weapon("orw-test", d, &h) == Result::Ok && r.grant(h) == Result::Ok);
+        CHECK(r.name_with_level(h) == d.name + " V1" && r.name_with_level(h + 1).empty());
+        CHECK(r.add_xp(h, 10) == Result::Ok && r.name_with_level(h) == d.name + " V2");
+        CHECK(r.name(h) == d.name);
+        // Too long for both: the name alone.
+        d.id = "orw-test/long";
+        const std::string name = std::exchange(d.name, std::string(38, 'x'));
+        Handle l = orw::kNoWeapon;
+        CHECK(r.register_weapon("orw-test", d, &l) == Result::Ok && r.name_with_level(l) == d.name);
+        // One level: no number.
+        d.id = "orw-test/one";
+        d.name = name;
+        const auto xp = std::exchange(d.level_xp, {});
+        const auto ammo = std::exchange(d.level_max_ammo, {});
+        CHECK(r.register_weapon("orw-test", d, &l) == Result::Ok && r.name_with_level(l) == name && r.level_count(l) == 1);
+        d.level_xp = xp;
+        d.level_max_ammo = ammo;
+    }
+    d.level_xp.clear();
     d.model_scale = 0.0f;
     CHECK_EQ_R(Registry::validate("orw-test", d), Result::InvalidField);
     d.model_scale = 1.0f;
@@ -488,9 +547,17 @@ void test_experience_save() {
     CHECK(back.state(l2)->ammo == 12);
 }
 
+void test_page_group_names() {
+    CHECK(page_group_key("RaC3") == page_group_key(" rac-3_") && page_group_key("RaC3") != page_group_key("RaC2"));
+    CHECK(page_group_key(" - ").empty());
+    CHECK(valid_page_group("") && valid_page_group(std::string(kMaxPageGroup, 'x')));
+    CHECK(!valid_page_group(std::string(kMaxPageGroup + 1, 'x')) && !valid_page_group("a\nb") && !valid_page_group("\xC3\xA9"));
+}
+
 }  // namespace
 
 int main() {
+    test_page_group_names();
     test_validation();
     test_registration_and_lookup();
     test_layout_hash_is_order_independent();

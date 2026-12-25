@@ -2,7 +2,7 @@
   "format": 2,
   "id": "custom-weapon-framework",
   "name": "Custom Weapon Framework",
-  "version": "0.58.0",
+  "version": "0.68.0",
   "author": "glawks",
   "description": "Lets other mods add their own weapons to Ratchet & Clank: Going Commando (NTSC-U v1.01, PAL, NTSC-U v2.00). Each custom weapon has its own ammo, XP, levels, icon, picture and save, and shows in quick select, the Weapons screen, the HUD and the vendor like a stock weapon; crates drop its ammo. Weapon mods register through the service custom-weapon-framework/registry. On its own it adds no weapons: turn on Developer mode for two test weapons.",
   "license": "GPL-3.0-or-later",
@@ -41,6 +41,14 @@
       "multiplayer": "own"
     },
     {
+      "key": "name_levels",
+      "name": "Weapon level in names",
+      "type": "bool",
+      "default": true,
+      "description": "The Weapons screen, the Quick Select editor and the wheel write a custom weapon's level after its name, for example Blaster V3. A level with a name of its own shows just that name.",
+      "multiplayer": "own"
+    },
+    {
       "key": "quick_select",
       "name": "Custom weapons in quick select",
       "type": "bool",
@@ -53,7 +61,7 @@
       "name": "Sell custom weapons and their ammo at vendors",
       "type": "bool",
       "default": true,
-      "description": "Custom weapons that have a price are sold in the vendor's own list, and their ammo once owned. Applies at the next start.",
+      "description": "Custom weapons that have a price are sold at the vendor, and their ammo once owned, on pages after the game's own list (L2/R2). Applies at the next start.",
       "multiplayer": "own"
     },
     {
@@ -65,17 +73,17 @@
     },
     {
       "key": "page_prev_key",
-      "name": "Page 1 key (keyboard/mouse)",
+      "name": "Previous page key (keyboard/mouse)",
       "type": "keybind",
       "default": "KeyC",
-      "description": "Keyboard/mouse only: shows page 1 of the Weapons grid (Weapons screen and Quick Select editor), as L2 does on a pad."
+      "description": "Keyboard/mouse only: the page before on the Weapons grid (Weapons screen and Quick Select editor) and at the vendor, as L2 does on a pad."
     },
     {
       "key": "page_next_key",
-      "name": "Page 2 key (keyboard/mouse)",
+      "name": "Next page key (keyboard/mouse)",
       "type": "keybind",
       "default": "KeyV",
-      "description": "Keyboard/mouse only: shows page 2 (custom weapons) of the Weapons grid, as R2 does on a pad."
+      "description": "Keyboard/mouse only: the next page on the Weapons grid and at the vendor, where the custom weapons are, as R2 does on a pad."
     },
     {
       "key": "developer",
@@ -84,6 +92,49 @@
       "default": false,
       "description": "For weapon mod authors: two test weapons (Test Rifle, Test Lobber), a Custom weapons tab in OpenRAC's menu (put in hand, give, take away, refill, XP), and the settings below. Applies at the next start.",
       "section": "Developer"
+    },
+    {
+      "key": "icon_size",
+      "name": "Custom icon size",
+      "type": "choice",
+      "default": "32",
+      "choices": [
+        { "value": "16", "name": "16 by 16 (as before 0.67.0)" },
+        { "value": "32", "name": "32 by 32 (the game's own size)" },
+        { "value": "64", "name": "64 by 64" }
+      ],
+      "description": "Developer mode: how finely the outline of custom weapon icons is kept in game memory. 64 by 64 only helps icons whose picture is bigger than 32 by 32. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "extra_test_weapons",
+      "name": "Extra test weapons",
+      "type": "int",
+      "default": 0,
+      "min": 0,
+      "max": 72,
+      "description": "Developer mode: this many numbered weapons, all owned, to try several pages of custom weapons. Use a save you don't mind changing. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "extra_test_weapons_for_sale",
+      "name": "Extra test weapons are for sale",
+      "type": "bool",
+      "default": false,
+      "description": "Developer mode: the extra test weapons are not owned but sold at the vendor, cheaply, to try its pages. Loading a save puts them all up for sale again. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
+    },
+    {
+      "key": "extra_test_weapon_groups",
+      "name": "Extra test weapons have page groups",
+      "type": "bool",
+      "default": false,
+      "description": "Developer mode: half of the extra test weapons are in Group A, a quarter in Group B and the rest in none, to try pages shared by a group. Applies at the next start.",
+      "section": "Developer",
+      "multiplayer": "own"
     },
     {
       "key": "vendor_model_scale",

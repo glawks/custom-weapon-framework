@@ -17,6 +17,7 @@
 #include <array>
 #include <functional>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -129,8 +130,8 @@ public:
     int hand_item() const { return ready() ? m_engine.hand() : 0; }  // 0.52.8: the raw item in hand
     // Whether the bound weapon's own model is in the hand now (phase 4b).
     bool showing_model() const { return m_prop_shown; }
-    // The offset matrix (column-major) for a definition's model fields.
-    static void model_matrix(const WeaponDef& def, float out[16]);
+    // The offset matrix (column-major) for a definition's model fields, at a level.
+    static void model_matrix(const WeaponDef& def, float out[16], std::size_t level = 1);
     bool switching() const { return m_phase != Phase::Idle; }
 
     // Phase 5, step 1: while a custom weapon is bound (and the setting is on), the proxy id sits in
@@ -172,7 +173,11 @@ public:
     Result assign_quick(Registry& registry, int slot, Handle h);
     // 0.52.7: with nothing bound, row 33 is unowned and the pause grids draw its cells empty: bind h
     // (as after a load) so page 2 shows. True if bound now.
+    // 0.63.1: with 33 in hand and nothing bound (a save loaded with a custom weapon in hand, paused
+    // before it was put back) or a switch under way, the row is only filled, and put back after.
     bool bind_for_menu(const Registry& registry, Handle h);
+    // The weapon on its way to the hand (a switch, or waiting to be put back after a level start).
+    Handle pending() const { return m_want != kNoWeapon ? m_want : m_restore; }
     // And unbound again when page 2 closes, unless it was equipped since (no quick select slot given).
     void unbind_menu();
     // 0.26.0 (vendor): the held class of h's look (the vendor's preview model), 0 when unknown;
@@ -302,6 +307,7 @@ private:
     std::uint32_t m_prop_loads = 0xFFFFFFFFu;
     int m_prop = -1;                 // the prop of this load, for m_prop_model
     std::string m_prop_model;
+    std::map<std::string, int> m_props;  // every one made this load, by model
     bool m_prop_failed = false;      // prop_create refused this model in this load: not again
     bool m_prop_shown = false;
     std::uint32_t m_prop_on = 0;     // the held moby it was attached to
@@ -327,6 +333,10 @@ private:
     // What the save hook took away from the proxy's bytes.
     bool m_saved_owned = false;
     bool m_menu_bound = false;  // 0.52.7: bound only for page 2
+    bool lend_row(const Registry& registry, Handle h);
+    std::vector<std::uint32_t> m_lent_row;  // 0.63.1: row 33 as it was before page 2 filled it (empty: not filled)
+    bool m_lent_owned = false;
+    std::uint32_t m_lent_loads = 0;
     std::int32_t m_saved_ammo = 0;
     int m_saved_hand_slot = 0;
     bool m_saved_last_held = false;

@@ -32,6 +32,8 @@
 #include "icon_store.hpp"
 #include "vendor_native.hpp"
 #include "ammo_drops.hpp"  // 0.56.0
+#include "model_files.hpp"   // 0.59.0
+#include "weapon_desc.hpp"   // 0.59.0
 #include "disc_check.hpp"     // 0.46.0: read-only, docs/24 A2
 #include "weapon_picture.hpp"
 #define STB_IMAGE_IMPLEMENTATION
@@ -53,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.58.0";
+constexpr const char* kModVersion = "0.68.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -127,6 +129,7 @@ enum MenuAction : std::uint32_t {
     kMenuProbeHit,
     kMenuProbeKill,
     kMenuRevokeC,
+    kMenuPick,  // 0.62.0: which mod's weapon the "Picked weapon" rows are about
 };
 bool g_menu = false;
 bool g_menu_request = false;
@@ -136,7 +139,7 @@ float g_probe_damage = 0.0f;  // phase 4c-1: a hit to post this tick (0 none)
 int g_hits_logged = 0;
 orw::Handle g_menu_buy = orw::kNoWeapon;
 orw::Handle g_menu_revoke = orw::kNoWeapon;  // 0.24.0: to test buying at the vendor
-orw::Handle g_menu_xp = orw::kNoWeapon;
+std::vector<orw::Handle> g_menu_xp;  // one for each press: the menu pauses the game, so they come together
 std::uint64_t g_menu_shown_revision = ~0ull;
 std::uint64_t g_saved_revision = ~0ull;
 
@@ -154,41 +157,11 @@ bool disc_verified(const char* version) {
 // It is RaC1 game data, so it is never shipped: OpenRAC's prepared RaC1 data has it as a .glb
 // (port/<version>/level_00/mobys/moby_168.glb, its textures beside it under textures/). The mod
 // copies it, with the pictures its .glb names, into its own folder, where prop_create reads.
+// 0.59.0: or a .glb of the weapon mod's own.
 namespace fs = std::filesystem;
+using model_files::read_file;
+using model_files::write_file;
 std::string g_model_status = "not tried";
-
-std::vector<char> read_file(const fs::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    return std::vector<char>((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
-bool write_file(const fs::path& p, const std::vector<char>& data) {
-    std::error_code ec;
-    fs::create_directories(p.parent_path(), ec);
-    std::ofstream out(p, std::ios::binary | std::ios::trunc);
-    out.write(data.data(), static_cast<std::streamsize>(data.size()));
-    return static_cast<bool>(out);
-}
-
-// The "uri" values in a .glb's JSON chunk (its external pictures).
-std::vector<std::string> glb_uris(const std::vector<char>& glb) {
-    std::vector<std::string> uris;
-    if (glb.size() < 20 || std::memcmp(glb.data(), "glTF", 4) != 0) return uris;
-    std::uint32_t len = 0;
-    std::memcpy(&len, glb.data() + 12, 4);
-    if (len > glb.size() - 20 || std::memcmp(glb.data() + 16, "JSON", 4) != 0) return uris;
-    const std::string json(glb.data() + 20, len);
-    std::size_t at = 0;
-    while ((at = json.find("\"uri\"", at)) != std::string::npos) {
-        const std::size_t open = json.find('"', json.find(':', at) + 1);
-        const std::size_t close = open == std::string::npos ? open : json.find('"', open + 1);
-        if (close == std::string::npos) break;
-        const std::string uri = json.substr(open + 1, close - open - 1);
-        if (uri.rfind("data:", 0) != 0) uris.push_back(uri);
-        at = close + 1;
-    }
-    return uris;
-}
 
 // 0.28.2: the centre of a .glb's vertices, from the min/max of its 3-number accessors (positions;
 // normals stay within -1..1 and barely widen it). Node transforms are not applied. Used to spin the
@@ -232,21 +205,17 @@ bool glb_centre(const std::vector<char>& glb, float out[4]) {
 float g_model_centre[4] = {0, 0, 0, 0};
 bool g_model_centre_ok = false;
 
-// Copies a model from an installed game's prepared data (port/<version>/<source>, the first
-// version that has it) into this mod's folder, with the pictures its .glb names, where prop_create
-// reads it: models/<game>/<source>. Returns that path, or "" (g_model_status says why).
-std::string prepare_model(openrac::Mod& mod, const std::string& game, const std::string& source_rel) {
+// Copies a model, with the pictures its .glb names, into this mod's folder, where prop_create reads
+// it, from an installed game's prepared data (port/<version>/<source>, the first version that has
+// it) to models/<game>/<source>; or, since 0.59.0 and with no `game`, from the folder of the mod
+// that registers the weapon (<plugins folder>/<owner>/<source>) to models/<owner>/<source>.
+// Returns that path, or "" (g_model_status says why).
+std::string prepare_model(openrac::Mod& mod, const std::string& owner, const std::string& game,
+                          const std::string& source_rel) {
+    const std::string& from = game.empty() ? owner : game;
     const fs::path rel = fs::u8path(source_rel).lexically_normal();
-    if (game.empty() || rel.empty() || rel.is_absolute() || rel.extension() != ".glb" ||
-        rel.u8string().rfind("..", 0) == 0) {
-        g_model_status = "not a .glb under port/<version>/: " + source_rel;
-        return "";
-    }
-    std::string data;
-    const int got = mod.game_data_dir(game.c_str(), data);
-    if (got <= 0) {
-        g_model_status = got == 0 ? game + " is not installed or prepared"
-                                  : "this OpenRAC cannot read " + game + "'s data (is it in reads_games?)";
+    if (!model_files::one_folder(from) || !model_files::inside(rel)) {
+        g_model_status = std::string("not a .glb under ") + (game.empty() ? "the mod's folder: " : "port/<version>/: ") + source_rel;
         return "";
     }
     const std::string plugins = mod.plugins_folder();
@@ -257,43 +226,43 @@ std::string prepare_model(openrac::Mod& mod, const std::string& game, const std:
     }
     std::error_code ec;
     fs::path source;
-    for (const auto& dir : fs::directory_iterator(fs::u8path(data) / "port", ec)) {
-        const fs::path glb = dir.path() / rel;
-        if (fs::exists(glb, ec)) {
-            source = glb;
-            break;
-        }
-    }
-    if (source.empty()) {
-        g_model_status = "no port/<version>/" + rel.generic_u8string() + " in " + data;
-        return "";
-    }
-    const fs::path tree = own / "models" / fs::u8path(game);
-    const fs::path target = tree / rel;
-    const std::vector<char> glb = read_file(source);
-    if (glb.empty() || !write_file(target, glb)) {
-        g_model_status = "cannot copy " + source.u8string() + " to " + target.u8string();
-        return "";
-    }
-    int pictures = 0;
-    const std::string inside = tree.lexically_normal().u8string();
-    for (const std::string& uri : glb_uris(glb)) {
-        const fs::path pic = fs::u8path(uri).lexically_normal();
-        const fs::path from = (source.parent_path() / pic).lexically_normal();
-        const fs::path to = (target.parent_path() / pic).lexically_normal();
-        // Only pictures that stay inside the copied tree.
-        if (pic.is_absolute() || to.u8string().rfind(inside, 0) != 0) continue;
-        const std::vector<char> bytes = read_file(from);
-        if (bytes.empty() || !write_file(to, bytes)) {
-            g_model_status = "cannot copy the picture " + uri;
+    if (game.empty()) {
+        source = fs::u8path(plugins) / fs::u8path(owner) / rel;
+        if (!fs::exists(source, ec)) {
+            g_model_status = "no " + source.u8string();
             return "";
         }
-        ++pictures;
+    } else {
+        std::string data;
+        const int got = mod.game_data_dir(game.c_str(), data);
+        if (got <= 0) {
+            g_model_status = got == 0 ? game + " is not installed or prepared"
+                                      : "this OpenRAC cannot read " + game + "'s data (is it in reads_games?)";
+            return "";
+        }
+        for (const auto& dir : fs::directory_iterator(fs::u8path(data) / "port", ec)) {
+            const fs::path glb = dir.path() / rel;
+            if (fs::exists(glb, ec)) {
+                source = glb;
+                break;
+            }
+        }
+        if (source.empty()) {
+            g_model_status = "no port/<version>/" + rel.generic_u8string() + " in " + data;
+            return "";
+        }
     }
+    int pictures = 0;
+    const std::string wrong = model_files::copy(source, rel, own / "models" / fs::u8path(from), &pictures);
+    if (!wrong.empty()) {
+        g_model_status = wrong;
+        return "";
+    }
+    const std::vector<char> glb = read_file(source);
     g_model_centre_ok = glb_centre(glb, g_model_centre);
     g_model_status = "from " + source.u8string() + " (" + std::to_string(glb.size()) + " bytes, " +
                      std::to_string(pictures) + " pictures)";
-    return "models/" + game + "/" + rel.generic_u8string();
+    return "models/" + from + "/" + rel.generic_u8string();
 }
 
 // Setting "hide_mode": how the held Lancer is hidden under a custom weapon's own model.
@@ -305,7 +274,10 @@ T dev_setting(const char* key, T off) {
 // 0.57.0: always both (moby_hide + moby_visuals(-1)): only both together hide it (phase 4b).
 void apply_hide_mode() { g_engine->set_hide_mode(0); }
 // 0.39.0 (docs/22): each weapon's own Weapons-screen picture, made at registration.
-std::map<orw::Handle, weapon_picture::Picture> g_pictures;
+// 0.61.0: by weapon and level (1 up), level 0 being the weapon's own for the levels without one.
+std::map<std::pair<orw::Handle, std::uint32_t>, weapon_picture::Picture> g_pictures;
+// The levels' own, not made yet: each takes a third of a second, so only once it is to be shown.
+std::map<std::pair<orw::Handle, std::uint32_t>, std::string> g_level_pictures;  // the path
 
 // 0.41.0: a PNG as RGBA; a relative path is under <plugins folder>/<owner>/. Empty on failure
 // (logged, with `what` naming it).
@@ -339,18 +311,19 @@ std::vector<std::uint8_t> read_png(const std::string& what, const std::string& o
     return out;
 }
 
-void load_picture(orw::Handle h, const std::string& owner, const std::string& path) {
+void load_picture(orw::Handle h, const std::string& owner, const std::string& path, std::uint32_t level = 0) {
     int w = 0, hh = 0;
-    const std::vector<std::uint8_t> px = read_png("picture of " + g_registry.def(h)->id, owner, path, &w, &hh);
+    const std::string what = "picture of " + g_registry.def(h)->id + (level > 0 ? " at level " + std::to_string(level) : "");
+    const std::vector<std::uint8_t> px = read_png(what, owner, path, &w, &hh);
     if (px.empty()) return;
     weapon_picture::Picture pic;
     std::string why;
     const bool ok = weapon_picture::make(px.data(), w, hh, &pic, &why);
     if (!ok) {
-        log("picture of " + g_registry.def(h)->id + ": " + why);
+        log(what + ": " + why);
         return;
     }
-    g_pictures[h] = std::move(pic);
+    g_pictures[{h, level}] = std::move(pic);
 }
 
 // 0.41.0 (docs/23): each weapon's own icon, kept by the framework and put into the game's icon
@@ -427,6 +400,63 @@ void register_test_weapons() {
     // 0.41.0: and their icons (assets/icons), so several custom icons are shown at once.
     if (g_weapon_a != orw::kNoWeapon) load_icon(g_weapon_a, kModId, "assets/icons/test-rifle.png");
     if (g_weapon_b != orw::kNoWeapon) load_icon(g_weapon_b, kModId, "assets/icons/test-lobber.png");
+}
+
+// 0.65.0: Developer mode's numbered weapons (setting extra_test_weapons), to see several pages of
+// custom weapons without that many mods: plain Lancer looks, owned while the setting is on.
+// 0.66.0: with extra_test_weapons_for_sale they start unowned instead (each time a save is loaded),
+// to be bought at the vendor.
+std::vector<orw::Handle> g_extra_weapons;
+bool g_extra_for_sale = false;
+bool g_extra_take_away = true;
+
+// A 32 by 32 picture of `number` (two digits), in one of six colours.
+std::vector<std::uint8_t> number_icon(int number) {
+    static constexpr std::uint16_t kDigit[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
+    static constexpr std::uint32_t kColour[6] = {0x4FC3F7, 0x66E07A, 0xFFD54F, 0xFF9A3C, 0xFF7AD9, 0xC07BFF};
+    std::vector<std::uint8_t> px(32 * 32 * 4, 0);
+    const std::uint32_t c = kColour[number % 6];
+    for (int d = 0; d < 2; ++d) {
+        const std::uint16_t bits = kDigit[d == 0 ? number / 10 % 10 : number % 10];  // 3 by 5, top left first
+        for (int y = 0; y < 20; ++y)
+            for (int x = 0; x < 12; ++x) {
+                if (((bits >> (14 - (y / 4 * 3 + x / 4))) & 1) == 0) continue;
+                std::uint8_t* t = &px[static_cast<std::size_t>(((y + 6) * 32 + x + 3 + d * 14) * 4)];
+                t[0] = static_cast<std::uint8_t>(c >> 16);
+                t[1] = static_cast<std::uint8_t>(c >> 8);
+                t[2] = static_cast<std::uint8_t>(c);
+                t[3] = 255;
+            }
+    }
+    return px;
+}
+
+// 0.68.0: with `grouped` (setting extra_test_weapon_groups), of every four one is in Group A, one in
+// Group B, one in Group A spelled another way, and one in none.
+void register_extra_weapons(int count, bool grouped) {
+    static constexpr const char* kGroups[4] = {"Group A", "Group B", "group-a", ""};
+    for (int i = 1; i <= std::min(count, 72); ++i) {
+        const std::string number = (i < 10 ? "0" : "") + std::to_string(i);
+        orw::WeaponDef d;
+        d.id = std::string(kModId) + "/extra-" + number;
+        d.name = "Test " + number;
+        d.description = "Developer mode: a numbered weapon, to fill the weapon pages.";
+        d.presentation = r2::ProxyBackend::look(30);
+        d.max_ammo = d.starting_ammo = 100 + i;
+        d.cooldown_seconds = 0.2f;
+        d.price = 10 * i;
+        d.ammo_price = 1;
+        d.flags = orw::kFlagDryFire;
+        if (grouped) d.page_group = kGroups[(i - 1) % 4];
+        orw::Handle h = orw::kNoWeapon;
+        const orw::Result r = g_registry.register_weapon(kModId, d, &h);
+        if (r != orw::Result::Ok) {
+            log("register " + d.id + ": " + orw::to_string(r));
+            continue;
+        }
+        g_extra_weapons.push_back(h);
+        set_icon_rgba(h, number_icon(i).data(), 32, 32);
+    }
 }
 
 // Saves the registry into the mod's save sidecar when anything in it changed.
@@ -532,7 +562,7 @@ void make_hud_snapshot() {
     if (g_hud && h != orw::kNoWeapon) {
         const orw::WeaponState* st = g_registry.state(h);
         hud.show = true;
-        hud.name = g_registry.def(h)->name;
+        hud.name = g_registry.name(h);
         hud.ammo = g_registry.max_ammo(h) > 0 ? std::to_string(st->ammo) + " / " + std::to_string(g_registry.max_ammo(h))
                                               : "endless";
         hud.level = "Lv " + std::to_string(st->level);
@@ -572,11 +602,44 @@ void draw_hud(const openrac_overlay* o) {
     }
 }
 
+// 0.62.0: the weapons other mods registered, in the menu's order.
+std::vector<orw::Handle> others() {
+    std::vector<orw::Handle> list;
+    for (orw::Handle h : g_registry.sorted()) {
+        if (h != g_weapon_a && h != g_weapon_b) list.push_back(h);
+    }
+    return list;
+}
+
+// 0.62.0: keeps g_weapon_c, the weapon the "Picked weapon" rows act on, as the menu's choice has it.
+// The choice is filled once, when every mod has registered.
+void pick_weapon() {
+    static bool s_filled = false;
+    if (!g_registry.closed()) return;
+    const std::vector<orw::Handle> list = others();
+    if (list.empty()) return;
+    if (!s_filled) {
+        std::vector<const char*> names;
+        std::uint32_t index = 0;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            names.push_back(g_registry.def(list[i])->name.c_str());
+            if (list[i] == g_weapon_c) index = static_cast<std::uint32_t>(i);
+        }
+        g_mod->menu_choice(kMenuPick, names.data(), static_cast<std::uint32_t>(names.size()), index);
+        s_filled = true;
+    }
+    const int index = g_mod->menu_value(kMenuPick);
+    if (index < 0 || static_cast<std::size_t>(index) >= list.size() || list[index] == g_weapon_c) return;
+    g_weapon_c = list[index];
+    g_menu_shown_revision = ~0ull;  // its rows show the new one
+}
+
 // At the tick boundary: take the menu's presses, and refresh the rows that show state.
 void slot_unswap();  // 0.45.0, below
 void on_tick_boundary() {
     slot_unswap();  // 0.45.0: a ring/wheel slot's XP bar inputs never outlive the draw
     if (!g_menu) return;
+    pick_weapon();  // first: a row pressed after the choice is about the new one
     std::uint32_t action;
     while ((action = g_mod->take_developer_menu_action()) != 0) {
         switch (action) {
@@ -590,9 +653,9 @@ void on_tick_boundary() {
         case kMenuRevokeC: g_menu_revoke = g_weapon_c; break;
         case kMenuBuyA: g_menu_buy = g_weapon_a; break;
         case kMenuBuyB: g_menu_buy = g_weapon_b; break;
-        case kMenuXpA: g_menu_xp = g_weapon_a; break;
-        case kMenuXpB: g_menu_xp = g_weapon_b; break;
-        case kMenuXpC: g_menu_xp = g_weapon_c; break;
+        case kMenuXpA: g_menu_xp.push_back(g_weapon_a); break;
+        case kMenuXpB: g_menu_xp.push_back(g_weapon_b); break;
+        case kMenuXpC: g_menu_xp.push_back(g_weapon_c); break;
         case kMenuProbeHit: g_probe_damage = 1.0f; break;
         case kMenuProbeKill: g_probe_damage = 1000.0f; break;
         default: break;
@@ -603,10 +666,8 @@ void on_tick_boundary() {
     g_menu_shown_revision = shown;
     const orw::Handle active = g_registry.active();
     const char* hand = !g_verified ? "off on this disc"
-                       : active == g_weapon_a ? "Test Rifle"
-                       : active == g_weapon_b ? "Test Lobber"
-                       : (active != orw::kNoWeapon && active == g_weapon_c) ? g_registry.def(active)->name.c_str()
-                                              : "none";
+                       : g_registry.valid(active) ? g_registry.name(active).c_str()
+                                                  : "none";
     g_mod->menu_look(kMenuInfoHand, OPENRAC_DEVELOPER_MENU_INFO, hand);
     g_mod->menu_look(kMenuInfoA, OPENRAC_DEVELOPER_MENU_INFO, ammo_text(g_weapon_a).c_str());
     g_mod->menu_look(kMenuInfoB, OPENRAC_DEVELOPER_MENU_INFO, ammo_text(g_weapon_b).c_str());
@@ -621,27 +682,28 @@ void on_tick_boundary() {
 
 void make_menu(openrac::Mod& mod) {
     static const openrac_developer_menu_item items[] = {
+        {"Picked weapon", nullptr, kMenuPick, "Other mods' weapons"},
         {"Test Rifle (Lancer look)", nullptr, kMenuA, "Put in hand"},
         {"Test Lobber (Gravity Bomb look)", nullptr, kMenuB, "Put in hand"},
-        {"Another mod's weapon (the RaC1 Blaster mod)", nullptr, kMenuC, "Put in hand"},
+        {"Picked weapon", nullptr, kMenuC, "Put in hand"},
         {"Give the hand back (wrench)", nullptr, kMenuRelease, "Put in hand"},
-        {"Refill both (free)", nullptr, kMenuRefill, "Ammo"},
+        {"Refill every weapon (free)", nullptr, kMenuRefill, "Ammo"},
         {"Take Test Rifle away (to buy it at a vendor)", nullptr, kMenuRevokeA, "Vendor (testing)"},
         {"Take Test Lobber away (to buy it at a vendor)", nullptr, kMenuRevokeB, "Vendor (testing)"},
-        {"Take another mod's weapon away (the Blaster)", nullptr, kMenuRevokeC, "Vendor (testing)"},
+        {"Take the picked weapon away", nullptr, kMenuRevokeC, "Vendor (testing)"},
         {"Buy Test Rifle ammo (10 bolts a round)", nullptr, kMenuBuyA, "Ammo"},
         {"Buy Test Lobber ammo (100 bolts a round)", nullptr, kMenuBuyB, "Ammo"},
         {"Test Rifle: XP to the next level", nullptr, kMenuXpA, "Experience (testing)"},
         {"Test Lobber: XP to the next level", nullptr, kMenuXpB, "Experience (testing)"},
-        {"Another mod's weapon: XP to the next level", nullptr, kMenuXpC, "Experience (testing)"},
+        {"Picked weapon: XP to the next level", nullptr, kMenuXpC, "Experience (testing)"},
         {"In hand", nullptr, kMenuInfoHand, "State"},
         {"Test Rifle ammo", nullptr, kMenuInfoA, "State"},
         {"Test Lobber ammo", nullptr, kMenuInfoB, "State"},
         {"Test Rifle level", nullptr, kMenuInfoLevelA, "State"},
         {"Test Lobber level", nullptr, kMenuInfoLevelB, "State"},
-        {"Another mod's weapon: ammo", nullptr, kMenuInfoC, "State"},
-        {"Another mod's weapon: level", nullptr, kMenuInfoLevelC, "State"},
-        {"Another mod's weapon: model", nullptr, kMenuInfoModel, "State"},
+        {"Picked weapon: ammo", nullptr, kMenuInfoC, "State"},
+        {"Picked weapon: level", nullptr, kMenuInfoLevelC, "State"},
+        {"Picked weapon: model", nullptr, kMenuInfoModel, "State"},
         {"Hit the nearest creature (1 damage) as the held weapon", nullptr, kMenuProbeHit, "Hit probe (phase 4c)"},
         {"Kill the nearest creature (1000 damage) as the held weapon", nullptr, kMenuProbeKill, "Hit probe (phase 4c)"},
     };
@@ -719,10 +781,10 @@ void read_menu_requests() {
     }
     if (g_menu_refill) {
         g_menu_refill = false;
-        for (orw::Handle h : {g_weapon_a, g_weapon_b, g_weapon_c}) {
+        for (orw::Handle h : g_registry.sorted()) {
             if (g_registry.valid(h) && g_registry.state(h)->owned) g_registry.set_ammo(h, g_registry.max_ammo(h));
         }
-        log("refilled the test weapons");
+        log("refilled every custom weapon");
     }
     if (g_menu_revoke != orw::kNoWeapon) {
         const orw::Handle h = g_menu_revoke;
@@ -747,9 +809,7 @@ void read_menu_requests() {
                 "), now " + ammo_text(h));
         }
     }
-    if (g_menu_xp != orw::kNoWeapon) {
-        const orw::Handle h = g_menu_xp;
-        g_menu_xp = orw::kNoWeapon;
+    for (const orw::Handle h : std::exchange(g_menu_xp, {})) {
         if (g_registry.valid(h)) {
             if (g_debug_grant && !g_registry.state(h)->owned) g_registry.grant(h);
             std::uint32_t into = 0, span = 0;
@@ -793,9 +853,11 @@ int32_t to_orw(orw::Result r) {
     }
 }
 
-int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* user, uint32_t* out) {
-    if (d == nullptr || d->size < sizeof(orw_weapon_desc) || d->owner == nullptr || d->id == nullptr ||
-        d->name == nullptr) {
+int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void* user, uint32_t* out) {
+    // 0.59.0: a whole one, whatever the service.h the mod was built against.
+    orw_weapon_desc whole;
+    const orw_weapon_desc* d = &whole;
+    if (!weapon_desc::read(given, &whole) || d->owner == nullptr || d->id == nullptr || d->name == nullptr) {
         log("service register: a short or empty description");
         return ORW_E_INVALID;
     }
@@ -826,11 +888,19 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
     def.ammo_price = d->ammo_price;
     if (d->price > 0) def.price = d->price;
     def.vendor_planet = d->vendor_planet > 0 ? d->vendor_planet : 0;
-    // 0.56.0: read only when `size` reaches it.
-    if (d->size >= offsetof(orw_weapon_desc, pickup_ammo) + sizeof d->pickup_ammo && d->pickup_ammo > 0)
-        def.pickup_ammo = d->pickup_ammo;
-    if (d->model_game && d->model_source && *d->model_game && *d->model_source) {
-        def.model = prepare_model(*g_mod, d->model_game, d->model_source);
+    if (d->pickup_ammo > 0) def.pickup_ammo = d->pickup_ammo;
+    // 0.68.0: not worth refusing the weapon for: one that can't be used counts as none.
+    if (d->page_group && *d->page_group) {
+        def.page_group = d->page_group;
+        if (!orw::valid_page_group(def.page_group)) {
+            log(std::string("service register ") + d->id + ": page_group ignored (up to " +
+                std::to_string(orw::kMaxPageGroup) + " printable ASCII characters)");
+            def.page_group.clear();
+        }
+    }
+    const std::string model_game = d->model_game ? d->model_game : "";
+    if (d->model_source && *d->model_source) {
+        def.model = prepare_model(*g_mod, d->owner, model_game, d->model_source);
         if (!def.model.empty() && g_model_centre_ok) {
             for (int i = 0; i < 3; ++i) def.menu_model_centre[i] = g_model_centre[i];
             def.menu_model_size = g_model_centre[3];
@@ -842,10 +912,22 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
         def.model_offset[i] = d->model_offset[i];
         def.model_rotation[i] = d->model_rotation[i];
     }
+    // 0.60.0: a name for each level.
+    for (uint32_t i = 0; i < d->level_count; ++i) def.level_name.push_back(d->level_name[i] ? d->level_name[i] : "");
+    // 0.59.0: a model for each level; one that is missing leaves that level with the weapon's.
+    for (uint32_t i = 0; i < d->level_count; ++i) {
+        const char* const source = d->level_model_source[i];
+        def.level_model.push_back(source && *source ? prepare_model(*g_mod, d->owner, model_game, source) : "");
+        def.level_model_scale.push_back(!def.level_model.back().empty() && d->level_model_scale[i] > 0.0f ? d->level_model_scale[i] : 1.0f);
+        if (source && *source) {
+            log(std::string("model of ") + d->id + " at level " + std::to_string(i + 1) + ": " +
+                (def.level_model.back().empty() ? "none: " : def.level_model.back() + " ") + g_model_status);
+        }
+    }
     // A model for menus only.
     {
-        if (d->menu_model_game && d->menu_model_source && *d->menu_model_game && *d->menu_model_source) {
-            def.menu_model = prepare_model(*g_mod, d->menu_model_game, d->menu_model_source);
+        if (d->menu_model_source && *d->menu_model_source) {
+            def.menu_model = prepare_model(*g_mod, d->owner, d->menu_model_game ? d->menu_model_game : "", d->menu_model_source);
             if (!def.menu_model.empty() && g_model_centre_ok) {
                 for (int i = 0; i < 3; ++i) def.menu_model_centre[i] = g_model_centre[i];
                 def.menu_model_size = g_model_centre[3];
@@ -875,8 +957,12 @@ int32_t svc_register(const orw_weapon_desc* d, orw_trigger_fn trigger, void* use
     if (r != orw::Result::Ok) return to_orw(r);
     if (g_clients.size() < h) g_clients.resize(h);
     g_clients[h - 1] = Client{trigger, user};
-    if (d->size >= offsetof(orw_weapon_desc, menu_picture) + sizeof d->menu_picture && d->menu_picture && *d->menu_picture)
+    if (d->menu_picture && *d->menu_picture)
         load_picture(h, d->owner, d->menu_picture);
+    for (uint32_t i = 0; i < d->level_count; ++i) {
+        const char* const picture = d->level_menu_picture[i];
+        if (picture && *picture) g_level_pictures[{h, i + 1}] = picture;
+    }
     if (d->icon_picture && *d->icon_picture) load_icon(h, d->owner, d->icon_picture);
     if (g_weapon_c == orw::kNoWeapon) g_weapon_c = h;
     if (out) *out = h;
@@ -947,6 +1033,42 @@ int32_t svc_info(uint32_t weapon, orw_weapon_info* out) {
     return ORW_OK;
 }
 
+// 0.63.0: for a mod that draws the game's menus its own way (Native+).
+int32_t svc_level_info(uint32_t weapon, orw_level_info* out) {
+    if (!g_registry.valid(weapon) || out == nullptr || out->size < sizeof(orw_level_info)) return ORW_E_INVALID;
+    out->level = g_registry.state(weapon)->level;
+    out->level_count = g_registry.level_count(weapon);
+    g_registry.level_progress(weapon, &out->xp_into, &out->xp_span);
+    return ORW_OK;
+}
+
+int32_t svc_menu_page(orw_menu_page* given) {
+    // 0.68.0: the one before `group` is taken too, and gets everything up to there.
+    if (given == nullptr || given->size < offsetof(orw_menu_page, group)) return ORW_E_INVALID;
+    if (!g_pages || !g_verified) return ORW_E_UNAVAILABLE;
+    orw_menu_page page{};
+    orw_menu_page* const out = &page;
+    out->size = given->size;
+    std::lock_guard<std::mutex> g(g_pages->lock);
+    const auto& s = g_pages->snap;
+    out->screen = !s.weapons ? ORW_SCREEN_NONE : s.editor ? ORW_SCREEN_QUICK_SELECT : ORW_SCREEN_WEAPONS;
+    out->page = static_cast<std::uint32_t>(s.page);
+    out->page_count = static_cast<std::uint32_t>(s.pages);
+    for (int i = 0; s.page2 && i < ORW_PAGE_CELLS; ++i) out->weapon[i] = g_pages->cell[static_cast<std::size_t>(i)];
+    std::snprintf(out->prev_label, sizeof out->prev_label, "%s", s.prev.c_str());
+    std::snprintf(out->next_label, sizeof out->next_label, "%s", s.next.c_str());
+    std::snprintf(out->group, sizeof out->group, "%s", s.group.c_str());
+    std::memcpy(static_cast<void*>(given), out, std::min<std::size_t>(given->size, sizeof page));
+    return ORW_OK;
+}
+
+int32_t svc_claim_page_label(int32_t on) {
+    if (!g_pages) return ORW_E_UNAVAILABLE;
+    if (g_pages->label_claimed.exchange(on != 0) != (on != 0))
+        log(std::string("page line ") + (on ? "drawn by another mod" : "drawn here again"));
+    return ORW_OK;
+}
+
 int32_t svc_grant_and_equip(uint32_t weapon) {
     if (!g_registry.valid(weapon)) return ORW_E_INVALID;
     if (!g_verified) return ORW_E_UNAVAILABLE;
@@ -985,7 +1107,7 @@ int32_t svc_describe(uint32_t weapon, orw_catalog_entry* out) {
     const orw::WeaponState* st = g_registry.state(weapon);
     out->weapon = weapon;
     out->id = d->id.c_str();
-    out->name = d->name.c_str();
+    out->name = g_registry.name(weapon).c_str();
     out->description = d->description.c_str();
     out->icon = g_backend ? g_backend->icon_of(g_registry, weapon) : 0;
     out->item = orw::rac2::ProxyBackend::kProxyId;
@@ -1072,6 +1194,9 @@ orw_service_v1 make_service() {
     s.slot_weapon = svc_slot_weapon;
     s.set_slot_weapon = svc_set_slot_weapon;
     s.claim_quick_select = svc_claim_quick_select;
+    s.level_info = svc_level_info;  // 0.63.0
+    s.menu_page = svc_menu_page;
+    s.claim_page_label = svc_claim_page_label;
     return s;
 }
 
@@ -1109,6 +1234,7 @@ void read_page_settings() {
     g_pages->editor_y = 0.0f;
     g_pages->probe_cells33 = false;
     g_pages->native = true;  // 0.35.0: page 2 drawn by the game
+    g_pages->name_levels = g_mod->setting<bool>("name_levels");  // 0.63.0
     g_pages->prev_keys.read(g_mod->setting<std::string>("page_prev_key"), "L2");  // 0.53.2
     g_pages->next_keys.read(g_mod->setting<std::string>("page_next_key"), "R2");
     g_wheel_name_x = 0.0f;
@@ -1239,6 +1365,10 @@ bool g_menu_sound_tried = false;
 // the bound weapon's name (e.g. Ultra Mini-Nuke) for any custom slot. The backend hides the game's
 // name over a custom slot (wheel_names) and the overlay writes the slot's own weapon's name.
 std::mutex g_wheel_lock;
+// 0.63.0: the name the wheel shows: with the level behind it (setting name_levels).
+std::string menu_name(orw::Handle h) {
+    return g_pages && !g_pages->name_levels ? g_registry.name(h) : g_registry.name_with_level(h);
+}
 std::string g_wheel_name;  // what the overlay writes now ("" none)
 std::string g_wheel_ammo;  // its ammo, "a/b" ("" none or endless)
 bool g_wheel_logged = false;
@@ -1345,6 +1475,7 @@ bool g_text_hooked = false;
 constexpr std::int32_t kPickupTextOne = 0x7F14, kPickupTextMany = 0x7F15;
 struct PickupText {
     orw::Handle slots_for = orw::kNoWeapon;  // whose message slots 4/5 hold now
+    std::string slots_name;                  // and the name in it: a level can have its own
     std::uint32_t slots_loads = 0xFFFFFFFFu;
 };
 PickupText g_pickup_text;
@@ -1358,7 +1489,8 @@ void pickup_slots_for(orw::Handle h) {
     if (!g_mod->has_world() || g_mod->loaded_level() < 0) return;
     const std::uint32_t ours = static_cast<std::uint32_t>(kPickupTextOne) | (static_cast<std::uint32_t>(kPickupTextMany) << 16);
     const std::uint32_t loads = g_mod->play_status().loads;
-    if (g_pickup_text.slots_for != h || g_pickup_text.slots_loads != loads) {
+    const std::string& name = g_registry.name(h);
+    if (g_pickup_text.slots_for != h || g_pickup_text.slots_name != name || g_pickup_text.slots_loads != loads) {
         using TextById = std::int32_t (*)(std::int32_t);
         static TextById text_fn = g_mod->function<TextById>(r2::ui().fn_text_by_id);
         if (!text_fn) return;  // ids left as the look's
@@ -1369,6 +1501,7 @@ void pickup_slots_for(orw::Handle h) {
         const std::string many = pickup_message(h, static_cast<std::int16_t>(w >> 16), name_id, text_of);
         if (s_vendor.slot_text(*g_mod, 4, one) == 0 || s_vendor.slot_text(*g_mod, 5, many) == 0) return;
         g_pickup_text.slots_for = h;
+        g_pickup_text.slots_name = name;
         g_pickup_text.slots_loads = loads;
     }
     if (g_backend->proxy_row_u32(0x38) != ours) g_backend->set_proxy_row_u32(0x38, ours);
@@ -1417,7 +1550,7 @@ void drops_end_of_tick(bool playing) {
 // The pickup message for slot 4 (one round) or 5 (more): the look's own text with its name
 // swapped for the weapon's. The game's message box (msg_box_init_localized) looks the id up
 // without going through the Text_ById hook (0.55.4 run: an empty box), so the slots are filled
-// ahead, each time the bound weapon or its look changes.
+// ahead, each time the bound weapon, its name or its look changes.
 std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t name_id,
                            const std::function<std::int32_t(std::int32_t)>& text_of) {
     const auto mem = g_mod->memory();
@@ -1434,10 +1567,10 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t nam
     const std::string look_text = read(text_of(look_id));
     std::string text = look_text;
     const std::string look_name = read(text_of(name_id));
-    const std::string& name = g_registry.def(h)->name;
+    const std::string& name = g_registry.name(h);
     bool swapped = false;
     // 0.55.6: the message can wrap part of the name in colour codes ("Got %d Ultra \x??Mini-Nuke\x??
-    // ammo"), so the name is found with those left out; codes inside it then go around ours.
+    // ammo"), so the name is found with those left out; its codes then go around ours.
     auto printable = [](char c) { return static_cast<unsigned char>(c) >= 32 && static_cast<unsigned char>(c) < 127; };
     auto find_span = [&](const std::string& want, std::size_t* b, std::size_t* e) {
         std::string plain;
@@ -1460,18 +1593,23 @@ std::string pickup_message(orw::Handle h, std::int16_t look_id, std::int16_t nam
         const bool found = find_span(look_name, &b, &e);
         const bool found_up = !found && find_span(up, &b, &e);
         if (found || found_up) {
-            std::string codes;
-            for (std::size_t i = b; i < e; ++i)
-                if (!printable(text[i])) codes += text[i];
+            // 0.61.2: what follows the name's last letter ends its colour, and stays after ours. A
+            // code inside the name starts it part way: ours is coloured whole then. A code before
+            // the name is not in the span, so it stays as it is.
+            std::size_t last = e;
+            while (last > b && !printable(text[last - 1])) --last;
+            const std::string after = text.substr(last, e - last);
+            std::string before;
+            for (std::size_t i = b; i < last && before.empty(); ++i)
+                if (!printable(text[i])) before += text[i];
             std::string n;  // the message is a printf format: a '%' in the name is doubled
             for (char c : found ? name : name_up) n += c == '%' ? std::string("%%") : std::string(1, c);
-            const std::string with = codes.size() >= 2 ? std::string(1, codes.front()) + n + std::string(1, codes.back()) : n;
-            text.replace(b, e - b, with);
+            text.replace(b, e - b, before + n + after);
             swapped = true;
         }
     }
-    static std::set<std::string> logged;  // once per weapon and text
-    if (logged.insert(std::to_string(h) + "/" + std::to_string(look_id)).second)
+    static std::set<std::string> logged;  // once per weapon, name and text
+    if (logged.insert(std::to_string(h) + "/" + name + "/" + std::to_string(look_id)).second)
         log("pickup message " + std::to_string(look_id) + ": \"" + look_text + "\" (look name \"" + look_name + "\") -> \"" +
         text + "\"" + (swapped ? "" : " (name not found: look's text kept)"));
     return text;
@@ -1503,7 +1641,7 @@ void tick_wheel_names() {
         log(b);
     }
     std::lock_guard<std::mutex> g(g_wheel_lock);
-    g_wheel_name = h != orw::kNoWeapon ? g_registry.def(h)->name : std::string();
+    g_wheel_name = h != orw::kNoWeapon ? menu_name(h) : std::string();
     g_wheel_ammo.clear();
     if (h != orw::kNoWeapon && g_registry.max_ammo(h) > 0)
         g_wheel_ammo = std::to_string(g_registry.state(h)->ammo) + "/" + std::to_string(g_registry.max_ammo(h));
@@ -1560,6 +1698,13 @@ void play_menu_sound(int sound) {
     if (g_menu_sound) g_menu_sound(sound, 0, 0);
 }
 
+// 0.66.0: the vendor's own sound as its cursor moves (decomp UpdateShopMenuInput).
+void play_vendor_move(std::uint32_t owner) {
+    using MobySound = int (*)(int, int, std::int32_t);
+    static const MobySound play = g_mod->function<MobySound>(r2::ui().fn_moby_sound);
+    if (play && owner != 0) play(1, 17, static_cast<std::int32_t>(owner));
+}
+
 void on_tick() {
     cap_unswap();  // 0.56.0: before anything reads row 33's cap
     slot_unswap();
@@ -1570,6 +1715,15 @@ void on_tick() {
         s_vendor.preview_turn[0] = static_cast<float>(dev_setting<double>("vendor_model_turn_x", 0.0));
         s_vendor.preview_turn[1] = static_cast<float>(dev_setting<double>("vendor_model_turn_y", 0.0));
         s_vendor.preview_turn[2] = static_cast<float>(dev_setting<double>("vendor_model_turn_z", 0.0));
+    }
+    if (g_vendor_hooked && g_vendor_on && g_backend && g_backend->ready()) {  // 0.66.0
+        int keys = 0;
+        int shown = 1, count = 1;
+        if (g_pages && s_vendor.page_shown(*g_mod, &shown, &count)) {
+            if (g_pages->prev_keys.pressed(*g_mod)) keys = -1;
+            if (g_pages->next_keys.pressed(*g_mod)) keys = 1;
+        }
+        s_vendor.turn_pages(*g_mod, keys);
     }
     // 0.27.0: row 33 shows the ammo of a custom ammo entry under the vendor's cursor, else its own.
     if (g_vendor_hooked && g_vendor_on && g_backend && g_backend->ready()) s_vendor.update(*g_mod, g_registry, *g_backend);
@@ -1601,14 +1755,25 @@ void on_tick() {
     // port writes what the mod set last (a restart read 152 bytes with no slots).
     const bool playing = g_mod->play_status().phase == OPENRAC_PLAY_PLAYING;
     g_backend->sync_quick_select(g_registry, playing);
+    if (playing) {
+        for (const orw::Handle h : g_extra_weapons) {  // 0.65.0: again after a save without them is loaded
+            if (!g_extra_for_sale && !g_registry.state(h)->owned) g_registry.grant(h);
+            if (g_extra_for_sale && g_extra_take_away && !g_backend->in_hand(h)) g_registry.revoke(h);
+        }
+        g_extra_take_away = false;
+    }
     // 0.41.0 (docs/23): this level's custom icons, in one batch, most wanted first: the weapons
     // in quick select, the one bound, the owned ones, then the rest.
     // 0.43.0 (milestone 6): with stand-in slots, every tick (menus too): the vendor's shown entries
     // come right after quick select and the bound weapon.
     if (g_icons.installed && g_icons.count() > 0) {  // NTSC-U only (set up with the vendor)
+        // 0.64.0: with more weapons than slots, the page on screen comes first (in the editor after
+        // the ring, which shows with it).
         std::vector<orw::Handle> order;
+        if (g_pages) g_pages->shown_weapons(menu_pages::Pages::kWeapons, order);
         for (const std::string& id : g_backend->quick_ids(g_registry))
             if (!id.empty()) order.push_back(g_registry.find(id));
+        if (g_pages) g_pages->shown_weapons(menu_pages::Pages::kEditor, order);
         order.push_back(g_backend->bound());
         if (g_vendor_hooked && g_vendor_on) s_vendor.visible(*g_mod, order);
         for (orw::Handle h = 1; h <= g_registry.size(); ++h)
@@ -1629,6 +1794,7 @@ void on_tick() {
 void on_pad(int port, std::uint8_t* report, int size) {
     if (port != 0 || size < 12) return;
     const std::uint16_t buttons = static_cast<std::uint16_t>(report[0] | (report[1] << 8));
+    if (g_vendor_hooked) s_vendor.pad(buttons);
     if (g_pages) {
         const std::uint16_t given = g_pages->pad(*g_mod, buttons);
         report[0] = static_cast<std::uint8_t>(given & 0xFF);
@@ -1725,6 +1891,7 @@ std::vector<std::uint8_t> read_copy(std::uint64_t fp) {
 }
 
 void on_game_changed() {
+    g_extra_take_away = true;
     // A save was loaded or a new game started: its sidecar holds this mod's state for it.
     std::vector<std::uint8_t> data = g_mod->save_data();
     const std::uint64_t fp = save_fingerprint();
@@ -1777,8 +1944,19 @@ void load(openrac::Mod& mod) {
         g_pages = std::make_unique<menu_pages::Pages>();
         g_pages->set_item_ammo = [](int id, std::int32_t a) { if (g_backend) g_backend->set_item_ammo(id, a); };
         g_pages->picture_of = [](orw::Handle h) -> const weapon_picture::Picture* {
-            const auto it = g_pictures.find(h);
+            const orw::WeaponState* st = g_registry.state(h);
+            const std::pair<orw::Handle, std::uint32_t> key{h, st ? st->level : 0};
+            if (const auto waiting = g_level_pictures.find(key); waiting != g_level_pictures.end()) {
+                const std::string path = waiting->second;
+                g_level_pictures.erase(waiting);  // one that can't be read isn't tried again
+                load_picture(h, g_registry.owner_mod(h), path, key.second);
+            }
+            auto it = g_pictures.find(key);
+            if (it == g_pictures.end()) it = g_pictures.find({h, 0});
             return it == g_pictures.end() ? nullptr : &it->second;
+        };
+        g_pages->vendor_page = [](int* page, int* pages, std::string* group) {
+            return g_vendor_hooked && g_vendor_on && s_vendor.page_shown(*g_mod, page, pages, group);
         };
         g_pages->slot_text = [](int slot, const std::string& t) { return s_vendor.slot_text(*g_mod, slot, t); };
         // 0.34.0 probe, 0.44.0 native editor page 2: row 33's +0x00 (exists) set while the editor
@@ -1809,6 +1987,8 @@ void load(openrac::Mod& mod) {
     if (g_developer) {
         log("developer mode: the test weapons, the developer menu tab and the Developer settings are on");
         register_test_weapons();
+        register_extra_weapons(g_mod->setting<int>("extra_test_weapons"), g_mod->setting<bool>("extra_test_weapon_groups"));
+        g_extra_for_sale = g_mod->setting<bool>("extra_test_weapons_for_sale");
     }
     g_registry.observe([](orw::Event e, orw::Handle h) {
         if (e != orw::Event::LevelUp) return;
@@ -1866,9 +2046,12 @@ void load(openrac::Mod& mod) {
         g_icons.log = [](const std::string& l) { log(l); };
         // 0.42.0 (docs/23 milestone 4): stand-in icons, for the probe.
         {
-            const std::string m = "16";  // 0.42.0: 16 by 16 stand-ins (docs/23 milestone 4)
-            g_icons.standin = 16;
-            g_icons.max_slots = 24;
+            // 0.67.0 (docs/30): 32 by 32, the size of the game's own icons (16 before); Developer mode
+            // can try another.
+            const std::string m = dev_setting<std::string>("icon_size", "32");
+            g_icons.standin = m == "16" ? 16 : m == "64" ? 64 : 32;
+            g_icons.max_slots = 32;  // 0.65.0: a full page and the 8 of the editor's ring
+            g_icons.resend_sharp = [] { if (g_pages) g_pages->send_sharp(*g_mod); };
             if (g_pages) g_pages->extra_sharp = [](std::vector<icon_store::Store::SharpPage>& v) { g_icons.sharp_pages(v); };
             if (g_pages) {
                 g_pages->icon_handle = [](std::uint32_t key) { return g_icons.handle_of_key(key); };
@@ -1884,6 +2067,7 @@ void load(openrac::Mod& mod) {
     if (r2::ui_on(r2::kUiVendor)) {
         g_vendor_on = g_mod->setting<bool>("vendor_shop");
         g_vendor_hooked = true;
+        s_vendor.move_sound = play_vendor_move;
         // 0.30.0: a stock class's mesh middle, from the port's own .glb of it
         // (rac2 data: port/<version>/level_NN/mobys/moby_<class>.glb), found once per class.
         // 0.31.0: and its size (out[3], the box's diagonal).
@@ -1966,7 +2150,7 @@ void load(openrac::Mod& mod) {
             // 0.48.0: the wheel's name for a custom slot (row 33's name id, u16 at +0x48).
             if (g_wheel_native && g_wheel_text_h != orw::kNoWeapon && g_registry.valid(g_wheel_text_h) &&
                 id == static_cast<std::int16_t>(g_backend->proxy_row_u32(0x48) & 0xFFFF)) {
-                const std::int32_t at = s_vendor.slot_text(*g_mod, 3, g_registry.def(g_wheel_text_h)->name);
+                const std::int32_t at = s_vendor.slot_text(*g_mod, 3, menu_name(g_wheel_text_h));
                 if (at != 0) return at;
             }
             const std::int32_t v = ok() ? s_vendor.text(*g_mod, g_registry, *g_backend, id, r) : r;
@@ -1974,6 +2158,15 @@ void load(openrac::Mod& mod) {
         });
     }
     mod.hook<h::Item_Equip>([](auto original, std::int32_t id) {
+        // 0.66.1: a weapon just bought at the vendor. Row 33 may be another custom weapon's, so it goes
+        // in hand as one picked on the Weapons screen does: when play resumes.
+        if (id == r2::ProxyBackend::kProxyId && g_pages) {
+            if (const orw::Handle h = s_vendor.take_bought(); h != orw::kNoWeapon) {
+                g_pages->pick = h;
+                log("vendor: " + g_registry.def(h)->id + " goes in hand when play resumes");
+                return 0;
+            }
+        }
         if (g_backend && g_backend->ready() && !g_backend->on_game_equip(g_registry, id)) return 0;
         return original(id);
     });
@@ -2099,4 +2292,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.58.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.68.0", load)
