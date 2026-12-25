@@ -232,16 +232,21 @@ struct Pages {
     // 0.36.0 highlight: the grid lights every cell whose id is the item in hand, so with 33 in
     // hand every custom cell lit. While a cell is drawn (Item_Colors), a custom cell that is not
     // the active one gets a stand-in id the game does not light: an unowned item with no "new"
-    // flags whose empty-ammo test gives the same answer. The ids are put back at the next
+    // flags whose empty-ammo test gives the same answer (0.68.1: with every weapon owned, one of
+    // those: stand_in below). The ids are put back at the next
     // Item_Colors call and each tick (cells already drawn by then; the menu's update reads only
     // in the next frame).
     std::array<std::pair<std::uint32_t, std::uint16_t>, kCells> swapped{};
     int swapped_n = 0;
-    // 0.36.1: the stand-in's ammo, raised to 1 while a cell with ammo is drawn (no red backdrop).
+    // 0.36.1: what was changed of the stand-in while a cell is drawn, put back with the ids: its
+    // ammo (red backdrop or not) and, 0.68.1, its XP-to-next-level word (0 would fill the XP bar).
     int stand_in_id = -1;
     std::int32_t stand_in_ammo = 0;
-    bool stand_in_raised = false;
+    bool stand_in_ammo_set = false;
+    std::uint32_t stand_in_6c = 0;
+    bool stand_in_6c_set = false;
     std::function<void(int, std::int32_t)> set_item_ammo;
+    std::function<void(int, std::uint32_t, std::uint32_t)> set_item_row_u32;
     // 0.39.0 (docs/22): each weapon's own picture (null: none), 0.61.0 at its level. Set by main.cpp;
     // it stays where it is for as long as the mod runs.
     std::function<const weapon_picture::Picture*(orw::Handle)> picture_of;
@@ -395,8 +400,9 @@ struct Pages {
         const auto mem = mod.memory();
         for (int i = 0; i < swapped_n; ++i) mem.write<std::uint16_t>(swapped[i].first, swapped[i].second);
         swapped_n = 0;
-        if (stand_in_raised && set_item_ammo) set_item_ammo(stand_in_id, stand_in_ammo);
-        stand_in_raised = false;
+        if (stand_in_ammo_set) set_item_ammo(stand_in_id, stand_in_ammo);
+        if (stand_in_6c_set) set_item_row_u32(stand_in_id, 0x6C, stand_in_6c);
+        stand_in_ammo_set = stand_in_6c_set = false;
     }
     // The weapon the game should light: picked on page 2, else in hand; kNoWeapon if 33 isn't held
     // (then the game lights none of page 2 and the overlay draws the outline).
@@ -643,26 +649,36 @@ struct Pages {
         }
         if ((active != orw::kNoWeapon || backend.hand_item() == 33) && h != active) {
             const bool red = ammo == 0 && (uses & 0xFFFF) != 0;
-            const int x = stand_in(mod, backend);
-            const std::uint32_t at = grid + static_cast<std::uint32_t>(j * kCellSize) + 6;
-            if (x >= 0 && valid(grid) && set_item_ammo) {
-                swapped[swapped_n++] = {at, mem.read<std::uint16_t>(at)};
-                mem.write<std::uint16_t>(at, static_cast<std::uint16_t>(x));
-                // Its empty-ammo backdrop: red only if the custom weapon's would be.
-                if (!red) {
-                    stand_in_id = x;
-                    stand_in_ammo = backend.item_ammo(x);
-                    stand_in_raised = true;
-                    set_item_ammo(x, 1);
-                }
-                if (!stand_in_logged) {
-                    stand_in_logged = true;
-                    log("weapons page 2: unlit cells drawn with stand-in id " + std::to_string(x));
-                }
-            } else if (!stand_in_logged) {
-                stand_in_logged = true;
-                log("weapons page 2: no stand-in id found, every custom cell stays lit");
-            }
+            unlight(mod, backend, j, red);
+        }
+    }
+    // Gives cell j the stand-in's id while the game draws it, so that it isn't lit; `red`: with the
+    // backdrop of a weapon out of ammo.
+    void unlight(openrac::Mod& mod, const orw::rac2::ProxyBackend& backend, int j, bool red) {
+        if (!valid(grid) || !set_item_ammo || !set_item_row_u32 || swapped_n >= kCells) return;
+        const int x = stand_in(mod, backend, red);
+        if (!stand_in_logged) {
+            stand_in_logged = true;
+            log(x >= 0 ? "weapons page 2: unlit cells drawn with stand-in id " + std::to_string(x)
+                       : std::string("weapons page 2: no stand-in id found, every custom cell stays lit"));
+        }
+        if (x < 0) return;
+        const auto mem = mod.memory();
+        const std::uint32_t at = grid + static_cast<std::uint32_t>(j * kCellSize) + 6;
+        swapped[swapped_n++] = {at, mem.read<std::uint16_t>(at)};
+        mem.write<std::uint16_t>(at, static_cast<std::uint16_t>(x));
+        stand_in_id = x;
+        // Its empty-ammo backdrop: red only if the custom weapon's would be.
+        stand_in_ammo = backend.item_ammo(x);
+        if ((stand_in_ammo == 0) != red) {
+            stand_in_ammo_set = true;
+            set_item_ammo(x, red ? 0 : 1);
+        }
+        // A weapon at its top level has no next level: the game would fill the XP bar over ours.
+        stand_in_6c = backend.item_row_u32(x, 0x6C);
+        if (static_cast<std::int32_t>(stand_in_6c) <= 0) {
+            stand_in_6c_set = true;
+            set_item_row_u32(x, 0x6C, 1);
         }
     }
     bool stand_in_logged = false;
@@ -688,21 +704,29 @@ struct Pages {
         }
         return found;
     }
-    // An item the grid won't light: not owned, no "new" flags (the detail panel reads them for
-    // the cursor cell), not 33, with an XP row (+0x6C > 0: else the game fills the XP bar over
-    // ours) and ammo (+0x88, so its empty-ammo test is ammo[x] == 0, set as needed). -1 if none.
-    int stand_in(openrac::Mod& mod, const orw::rac2::ProxyBackend& backend) const {
+    // An item the grid won't light: not 33 nor the one in hand, and one that uses ammo (+0x88, so its
+    // empty-ammo test is ammo[x] == 0). Best is one not owned, with no "new" flags (the detail panel
+    // reads them for the cursor cell) and an XP row (+0x6C > 0). 0.68.1: a save that owns every weapon
+    // has none of those (all custom cells lit), so then an owned one does, the one that needs the least
+    // changed for the moment. -1 if none.
+    static int stand_in(openrac::Mod& mod, const orw::rac2::ProxyBackend& backend, bool red) {
         const auto mem = mod.memory();
+        int best = -1, best_cost = 0;
         for (int x = 1; x < 56; ++x) {
-            if (x == 33) continue;
-            if (mem.read<std::uint8_t>(orw::rac2::g_current_disc->owned + static_cast<std::uint32_t>(x)) != 0) continue;
-            if ((mem.read<std::uint8_t>(orw::rac2::g_current_disc->is_new + static_cast<std::uint32_t>(x)) & 0x15) != 0) continue;
-            if (static_cast<std::int32_t>(backend.item_row_u32(x, 0x6C)) <= 0) continue;
+            if (x == 33 || x == backend.hand_item()) continue;
             if ((backend.item_row_u32(x, 0x88) & 0xFFFF) == 0) continue;
-            if (backend.item_ammo(x) != 0) continue;
-            return x;
+            const auto i = static_cast<std::uint32_t>(x);
+            const bool owned = mem.read<std::uint8_t>(orw::rac2::g_current_disc->owned + i) != 0;
+            const bool is_new = (mem.read<std::uint8_t>(orw::rac2::g_current_disc->is_new + i) & 0x15) != 0;
+            const bool top = static_cast<std::int32_t>(backend.item_row_u32(x, 0x6C)) <= 0;
+            const bool ammo = (backend.item_ammo(x) == 0) != red;
+            const int cost = (is_new ? 8 : 0) + (owned ? 4 : 0) + (owned && ammo ? 2 : 0) + (top ? 1 : 0);
+            if (best < 0 || cost < best_cost) {
+                best = x;
+                best_cost = cost;
+            }
         }
-        return -1;
+        return best;
     }
 
     void measure(openrac::Mod& mod) {

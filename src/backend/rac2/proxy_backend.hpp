@@ -185,10 +185,11 @@ public:
     int look_class(const Registry& registry, Handle h) const;
     // 0.27.1: the version byte (+0x04, the icon's colour) of h's look row, 0 when unknown.
     int look_version(const Registry& registry, Handle h) const;
-    // 0.36.0: any item's row word and ammo (read only), for the Weapons page 2 highlight fix.
+    // 0.36.0: any item's row word and ammo, for the Weapons page 2 highlight fix.
     std::uint32_t item_row_u32(int id, std::uint32_t offset) const { return ready() ? m_engine.row_u32(id, offset) : 0; }
     std::int32_t item_ammo(int id) const { return ready() ? m_engine.ammo(id) : 0; }
     void set_item_ammo(int id, std::int32_t ammo) { if (ready()) m_engine.set_ammo(id, ammo); }
+    void set_item_row_u32(int id, std::uint32_t offset, std::uint32_t value) { if (ready()) m_engine.set_row_u32(id, offset, value); }
     std::uint32_t proxy_row_u32(std::uint32_t offset) const { return ready() ? m_engine.row_u32(kProxyId, offset) : 0; }
     void set_proxy_row_u32(std::uint32_t offset, std::uint32_t value) {
         if (ready()) m_engine.set_row_u32(kProxyId, offset, value);

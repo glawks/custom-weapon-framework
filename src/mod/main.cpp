@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.68.0";
+constexpr const char* kModVersion = "0.68.1";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -1943,6 +1943,9 @@ void load(openrac::Mod& mod) {
     if (r2::ui_on(r2::kUiPages)) {  // 0.47.0: per feature group (docs/24 A3)
         g_pages = std::make_unique<menu_pages::Pages>();
         g_pages->set_item_ammo = [](int id, std::int32_t a) { if (g_backend) g_backend->set_item_ammo(id, a); };
+        g_pages->set_item_row_u32 = [](int id, std::uint32_t offset, std::uint32_t v) {
+            if (g_backend) g_backend->set_item_row_u32(id, offset, v);
+        };
         g_pages->picture_of = [](orw::Handle h) -> const weapon_picture::Picture* {
             const orw::WeaponState* st = g_registry.state(h);
             const std::pair<orw::Handle, std::uint32_t> key{h, st ? st->level : 0};
@@ -2229,6 +2232,8 @@ void load(openrac::Mod& mod) {
     });
 
     mod.on_frame([] {
+        // 0.68.1: first, so nothing below reads the ammo of a weapon standing in for a drawn cell.
+        if (g_pages) g_pages->unswap(*g_mod);
         on_tick();
         // Phase 5 step 5b (0.15.0): page 2 of the Weapons screen, NTSC-U v1.01 only.
         if (g_pages && g_backend->ready()) g_pages->tick(*g_mod, g_registry, *g_backend);
@@ -2292,4 +2297,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.68.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.68.1", load)
