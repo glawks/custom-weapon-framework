@@ -2,8 +2,9 @@
 
 Status: works in the game (NTSC-U, 24 Dec 2026): 32 slots in mod memory on Maktar and, after travelling,
 on Endako, with the HUD pool unchanged on both (17,488 and 9,648 bytes free). With 77 weapons (0.66.0) the
-Weapons screen turned through pages 2 to 5 with the 32 slots swapped for each. Not tested yet: a savestate,
-PAL and v2.00.
+Weapons screen turned through pages 2 to 5 with the 32 slots swapped for each. No test
+recorded yet: a savestate, PAL and v2.00. The user reported the pages tested in
+the game on 25 Dec 2026, before the 0.68.0 release, without noting discs or steps.
 
 ## What changed
 

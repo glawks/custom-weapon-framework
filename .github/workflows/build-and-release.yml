@@ -270,13 +270,20 @@ jobs:
           sdk = json.loads(Path("sdk.lock").read_text())["version"]
           tag = os.environ["RELEASE_TAG"]
           sha = os.environ["GITHUB_SHA"]
+          # What is new in this release, when docs/releases/ has a file for it.
+          news_file = Path("docs/releases") / f"{tag}.md"
+          news = news_file.read_text(encoding="utf-8").strip() if news_file.is_file() else "See CHANGELOG.md for what is new."
           notes = f"""## Custom Weapon Framework {tag}
 
           A base mod for Ratchet & Clank: Going Commando (PAL, NTSC-U v1.01 and v2.00) that lets other mods add their own weapons. It does nothing on its own: install it together with a weapon mod.
 
           **Install:** Add the combined `custom-weapon-framework-{version}.zip` to the OpenRAC launcher, or install from this repository URL.
 
-          **What weapon mods get:** their own ammo, XP and upgrade levels; Quick Select slots and a second page on the Weapons and Quick Select screens; game-drawn icons, names, pictures and HUD; native vendor entries for the weapon and its ammo; ammo from crates. Saved per save slot.
+          {news}
+
+          ### About
+
+          **What weapon mods get:** their own ammo, XP and upgrade levels; Quick Select slots and pages on the Weapons and Quick Select screens; game-drawn icons, names, pictures and HUD; vendor pages for the weapon and its ammo; ammo from crates. Saved per save slot.
 
           **For weapon developers:** see MODDING-GUIDE.md. Settings > Developer turns on two test weapons and a test tab.
 
@@ -284,7 +291,7 @@ jobs:
 
           **Requirements:** OpenRAC API 1.42+. SDK {sdk} pinned for builds.
 
-          **Compatibility:** tested in-game on Windows on all three supported disc versions. Other platform packages are compiled but not gameplay-tested. Back up your saves.
+          **Compatibility:** tested in-game on Windows. Features up to 0.58.0 are tested on all three supported disc versions; for newer ones, tests on PAL and v2.00 are not recorded yet. Other platform packages are compiled but not gameplay-tested. Back up your saves.
 
           Built from commit `{sha}` with OpenRAC Mod SDK `{sdk}`. The archives and `SHA256SUMS` are produced by the official SDK packaging tools.
           """
