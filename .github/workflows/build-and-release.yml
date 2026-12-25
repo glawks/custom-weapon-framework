@@ -291,7 +291,7 @@ jobs:
 
           **Requirements:** OpenRAC API 1.42+. SDK {sdk} pinned for builds.
 
-          **Compatibility:** tested in-game on Windows. Features up to 0.58.0 are tested on all three supported disc versions; for newer ones, tests on PAL and v2.00 are not recorded yet. Other platform packages are compiled but not gameplay-tested. Back up your saves.
+          **Compatibility:** tested in-game on Windows. Features up to 0.58.0 are tested on all three supported disc versions; for newer ones, tests on v2.00 are not recorded yet. Other platform packages are compiled but not gameplay-tested. Back up your saves.
 
           Built from commit `{sha}` with OpenRAC Mod SDK `{sdk}`. The archives and `SHA256SUMS` are produced by the official SDK packaging tools.
           """

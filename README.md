@@ -7,7 +7,7 @@ On its own it adds no weapons: install it together with a weapon mod, such as th
 [Blaster example](https://github.com/glawks/blaster-example).
 
 Discs: NTSC-U v1.01 (`ntsc`), PAL (`pal`), NTSC-U v2.00 (`ntsc2`). Everything up to 0.58.0 is
-tested in game on all three, on Windows; for what is new since then, tests on PAL and v2.00 are not
+tested in game on all three, on Windows; for what is new since then, tests on v2.00 are not
 recorded yet. The other platform packages are built but not gameplay-tested.
 
 ## What a custom weapon gets
