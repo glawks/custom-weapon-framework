@@ -26,7 +26,9 @@ static_assert(offsetof(orw_weapon_desc, pickup_ammo) == 256);
 static_assert(offsetof(orw_weapon_desc, level_model_source) == 264);
 static_assert(offsetof(orw_weapon_desc, level_name) == 264 + ORW_MAX_LEVELS * 12);
 static_assert(offsetof(orw_weapon_desc, level_menu_picture) == 264 + ORW_MAX_LEVELS * 20);
+static_assert(offsetof(orw_weapon_desc, page_group) == 264 + ORW_MAX_LEVELS * 28);
 #endif
+static_assert(offsetof(orw_menu_page, group) == 16 + 4 * ORW_PAGE_CELLS + 32);  // all of 0.63.0's
 
 void test_descriptions() {
     orw_weapon_desc given{}, read;
@@ -38,11 +40,19 @@ void test_descriptions() {
     given.level_model_scale[1] = 2.0f;
     given.level_name[1] = "Second";
     given.level_menu_picture[1] = "two.png";
+    given.page_group = "RaC3";
 
     given.size = sizeof given;
     CHECK(weapon_desc::read(&given, &read));
     CHECK(read.pickup_ammo == 7 && read.level_model_source[1] == given.level_model_source[1]);
     CHECK(read.level_name[1] == given.level_name[1] && read.level_menu_picture[1] == given.level_menu_picture[1]);
+
+    CHECK(read.page_group == given.page_group);
+
+    // 0.61.0 to 0.67.0.
+    given.size = offsetof(orw_weapon_desc, page_group);
+    CHECK(weapon_desc::read(&given, &read));
+    CHECK(read.page_group == nullptr && read.level_menu_picture[1] == given.level_menu_picture[1]);
 
     // 0.60.0.
     given.size = offsetof(orw_weapon_desc, level_menu_picture);

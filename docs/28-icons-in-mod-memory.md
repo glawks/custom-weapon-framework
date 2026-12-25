@@ -42,7 +42,7 @@ a check for "0x100000 and up" takes them for bad pointers.
 ## More than 24 weapons (0.65.0)
 
 - **Pages.** The Weapons screen and the editor have as many custom pages as the owned weapons need,
-  24 a page (`menu_pages::pages_for`). L2/R2 turn one page at a time and stop at the ends. Turning
+  24 a page (`Pages::custom_pages`; by group since 0.68.0, docs/31). L2/R2 turn one page at a time and stop at the ends. Turning
   between custom pages only rewrites the grid's cells (`Pages::fill`); row 33 and the rest stay as they
   were set up on entering page 2.
 - **Swapping.** Every tick, in menus too, the slots go to the most wanted weapons, the page being

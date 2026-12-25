@@ -1,4 +1,5 @@
 #include "core/registry.hpp"
+#include "core/page_groups.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -151,6 +152,7 @@ Result Registry::validate(std::string_view caller_mod, const WeaponDef& d) {
     for (const std::string& n : d.level_name) {
         if (n.size() > kMaxName || !printable(n)) return Result::InvalidField;
     }
+    if (!valid_page_group(d.page_group)) return Result::InvalidField;
     // Model.
     const auto good_model = [](std::string_view m) {
         return m.empty() || (m.size() <= kMaxIcon && printable(m) && m.size() >= 5 && m.substr(m.size() - 4) == ".glb" &&
@@ -220,6 +222,12 @@ const WeaponDef* Registry::def(Handle h) const {
 const WeaponState* Registry::state(Handle h) const {
     const Entry* e = entry(h);
     return e ? &e->state : nullptr;
+}
+
+std::vector<std::string_view> Registry::page_groups() const {
+    std::vector<std::string_view> groups;
+    for (const Entry& e : m_weapons) groups.push_back(e.def.page_group);
+    return groups;
 }
 
 const std::string& Registry::owner_mod(Handle h) const {

@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.67.0";
+constexpr const char* kModVersion = "0.68.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -431,7 +431,10 @@ std::vector<std::uint8_t> number_icon(int number) {
     return px;
 }
 
-void register_extra_weapons(int count) {
+// 0.68.0: with `grouped` (setting extra_test_weapon_groups), of every four one is in Group A, one in
+// Group B, one in Group A spelled another way, and one in none.
+void register_extra_weapons(int count, bool grouped) {
+    static constexpr const char* kGroups[4] = {"Group A", "Group B", "group-a", ""};
     for (int i = 1; i <= std::min(count, 72); ++i) {
         const std::string number = (i < 10 ? "0" : "") + std::to_string(i);
         orw::WeaponDef d;
@@ -444,6 +447,7 @@ void register_extra_weapons(int count) {
         d.price = 10 * i;
         d.ammo_price = 1;
         d.flags = orw::kFlagDryFire;
+        if (grouped) d.page_group = kGroups[(i - 1) % 4];
         orw::Handle h = orw::kNoWeapon;
         const orw::Result r = g_registry.register_weapon(kModId, d, &h);
         if (r != orw::Result::Ok) {
@@ -885,6 +889,15 @@ int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void*
     if (d->price > 0) def.price = d->price;
     def.vendor_planet = d->vendor_planet > 0 ? d->vendor_planet : 0;
     if (d->pickup_ammo > 0) def.pickup_ammo = d->pickup_ammo;
+    // 0.68.0: not worth refusing the weapon for: one that can't be used counts as none.
+    if (d->page_group && *d->page_group) {
+        def.page_group = d->page_group;
+        if (!orw::valid_page_group(def.page_group)) {
+            log(std::string("service register ") + d->id + ": page_group ignored (up to " +
+                std::to_string(orw::kMaxPageGroup) + " printable ASCII characters)");
+            def.page_group.clear();
+        }
+    }
     const std::string model_game = d->model_game ? d->model_game : "";
     if (d->model_source && *d->model_source) {
         def.model = prepare_model(*g_mod, d->owner, model_game, d->model_source);
@@ -1029,12 +1042,13 @@ int32_t svc_level_info(uint32_t weapon, orw_level_info* out) {
     return ORW_OK;
 }
 
-int32_t svc_menu_page(orw_menu_page* out) {
-    if (out == nullptr || out->size < sizeof(orw_menu_page)) return ORW_E_INVALID;
+int32_t svc_menu_page(orw_menu_page* given) {
+    // 0.68.0: the one before `group` is taken too, and gets everything up to there.
+    if (given == nullptr || given->size < offsetof(orw_menu_page, group)) return ORW_E_INVALID;
     if (!g_pages || !g_verified) return ORW_E_UNAVAILABLE;
-    const std::uint32_t size = out->size;
-    *out = orw_menu_page{};
-    out->size = size;
+    orw_menu_page page{};
+    orw_menu_page* const out = &page;
+    out->size = given->size;
     std::lock_guard<std::mutex> g(g_pages->lock);
     const auto& s = g_pages->snap;
     out->screen = !s.weapons ? ORW_SCREEN_NONE : s.editor ? ORW_SCREEN_QUICK_SELECT : ORW_SCREEN_WEAPONS;
@@ -1043,6 +1057,8 @@ int32_t svc_menu_page(orw_menu_page* out) {
     for (int i = 0; s.page2 && i < ORW_PAGE_CELLS; ++i) out->weapon[i] = g_pages->cell[static_cast<std::size_t>(i)];
     std::snprintf(out->prev_label, sizeof out->prev_label, "%s", s.prev.c_str());
     std::snprintf(out->next_label, sizeof out->next_label, "%s", s.next.c_str());
+    std::snprintf(out->group, sizeof out->group, "%s", s.group.c_str());
+    std::memcpy(static_cast<void*>(given), out, std::min<std::size_t>(given->size, sizeof page));
     return ORW_OK;
 }
 
@@ -1939,8 +1955,8 @@ void load(openrac::Mod& mod) {
             if (it == g_pictures.end()) it = g_pictures.find({h, 0});
             return it == g_pictures.end() ? nullptr : &it->second;
         };
-        g_pages->vendor_page = [](int* page, int* pages) {
-            return g_vendor_hooked && g_vendor_on && s_vendor.page_shown(*g_mod, page, pages);
+        g_pages->vendor_page = [](int* page, int* pages, std::string* group) {
+            return g_vendor_hooked && g_vendor_on && s_vendor.page_shown(*g_mod, page, pages, group);
         };
         g_pages->slot_text = [](int slot, const std::string& t) { return s_vendor.slot_text(*g_mod, slot, t); };
         // 0.34.0 probe, 0.44.0 native editor page 2: row 33's +0x00 (exists) set while the editor
@@ -1971,7 +1987,7 @@ void load(openrac::Mod& mod) {
     if (g_developer) {
         log("developer mode: the test weapons, the developer menu tab and the Developer settings are on");
         register_test_weapons();
-        register_extra_weapons(g_mod->setting<int>("extra_test_weapons"));
+        register_extra_weapons(g_mod->setting<int>("extra_test_weapons"), g_mod->setting<bool>("extra_test_weapon_groups"));
         g_extra_for_sale = g_mod->setting<bool>("extra_test_weapons_for_sale");
     }
     g_registry.observe([](orw::Event e, orw::Handle h) {
@@ -2276,4 +2292,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.67.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.68.0", load)

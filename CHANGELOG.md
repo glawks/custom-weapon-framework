@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.0 (not released)
+
+- Weapon mods can group their weapons by page. Weapons that give the same `page_group`, such as "RaC3",
+  share pages on the Weapons screen, in the Quick Select editor and at the vendor, whichever mods they
+  come from, and the page line names the group ("Page 2/3: RaC3"). Weapons without a group
+  have pages of their own after the groups'. No existing mod has to change.
+- `menu_page` also gives the shown page's group, and still takes the shorter struct of older mods.
+- Developer mode: **Extra test weapons have page groups** puts the extra test weapons in two groups.
+
 ## 0.67.0 (not released)
 
 - Sharper custom weapon icons. Their outline is kept at 32 by 32 in game memory, as the game's own are

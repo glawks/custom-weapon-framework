@@ -24,9 +24,11 @@
 // 0.66.0, pages (docs/29): the 64 entries are one page. Page 1 is the game's own list as it built
 // it; the custom weapons (first the ammo of the owned ones, then those for sale) start on page 2 and
 // take as many pages as they need. L2/R2 write another page into the entries while the shop is open.
+// 0.68.0: weapons that name a page group share pages (core/page_groups.hpp).
 #pragma once
 #include <openrac/mod.hpp>
 
+#include "core/page_groups.hpp"
 #include "core/registry.hpp"
 #include "backend/rac2/proxy_backend.hpp"
 #include "backend/rac2/discs.hpp"
@@ -39,6 +41,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -94,22 +97,27 @@ struct Vendor {
         Row row;
     };
     std::vector<Row> stock;     // page 1: the game's own list, as it last built it
-    std::vector<Offer> offers;  // the custom weapons' entries, page 2 on
+    struct OfferPage {
+        std::string group;  // "" for none
+        std::vector<Offer> offers;
+    };
+    std::vector<OfferPage> custom;  // the custom weapons' entries, page 2 on
     std::vector<int> cursors;   // where the cursor was on each page this visit, -1 not seen yet
     int page = 1;
     int want_turn = 0;          // a turn asked for, waiting for the preview's model to load
     std::uint16_t last_pad = 0xFFFF, pad_pressed = 0;
     std::function<void(std::uint32_t owner)> move_sound;  // the vendor's cursor sound (main.cpp)
 
-    int pages() const { return 1 + (static_cast<int>(offers.size()) + kPageRows - 1) / kPageRows; }
+    int pages() const { return 1 + static_cast<int>(custom.size()); }
     // Page 1, but not when the game has nothing to sell: its screen cannot show an empty list.
-    int first_page() const { return stock.empty() && !offers.empty() ? 2 : 1; }
+    int first_page() const { return stock.empty() && !custom.empty() ? 2 : 1; }
 
-    // The page shown and how many there are; false when the shop is not up.
-    bool page_shown(openrac::Mod& mod, int* shown_page, int* page_count) const {
+    // The page shown, how many there are and the page's group; false when the shop is not up.
+    bool page_shown(openrac::Mod& mod, int* shown_page, int* page_count, std::string* group = nullptr) const {
         if (!open(mod) || mod.memory().read<std::int32_t>(state(mod) + kPhase) != 1) return false;
         *shown_page = page;
         *page_count = pages();
+        if (group) *group = page >= 2 && page <= pages() ? custom[static_cast<std::size_t>(page - 2)].group : "";
         return true;
     }
     // Pad callback: notes L2/R2 going down (`buttons` active low). The vendor has no use for them.
@@ -123,12 +131,12 @@ struct Vendor {
         const auto mem = mod.memory();
         const std::uint32_t v = state(mod);
         entry.fill(orw::kNoWeapon);
-        const std::size_t from = page < 2 ? 0 : static_cast<std::size_t>(page - 2) * kPageRows;
-        const std::size_t total = page < 2 ? stock.size() : offers.size();
-        const std::size_t n = total > from ? std::min<std::size_t>(total - from, kPageRows) : 0;
+        // Never more than kPageRows: build() makes the pages that size.
+        const std::vector<Offer>* offers = page < 2 ? nullptr : &custom[static_cast<std::size_t>(page - 2)].offers;
+        const std::size_t n = offers ? offers->size() : stock.size();
         for (std::size_t i = 0; i < n; ++i) {
-            const Row& row = page < 2 ? stock[i] : offers[from + i].row;
-            if (page >= 2) entry[i] = offers[from + i].weapon;
+            const Row& row = offers ? (*offers)[i].row : stock[i];
+            if (offers) entry[i] = (*offers)[i].weapon;
             const std::uint32_t at = v + kRows + kRowSize * static_cast<std::uint32_t>(i);
             for (std::uint32_t w = 0; w < row.size(); ++w) mem.write<std::int32_t>(at + 4 * w, row[w]);
         }
@@ -528,7 +536,7 @@ struct Vendor {
         const std::uint32_t v = state(mod);
         entry.fill(orw::kNoWeapon);
         stock.clear();
-        offers.clear();
+        custom.clear();
         if (!valid(v)) return;
         const int n = mem.read<std::int32_t>(v + kCount);
         if (n < 0 || n > kPageRows) return;
@@ -540,8 +548,11 @@ struct Vendor {
             if (i == 0) price_text = row[3];
             stock.push_back(row);
         }
+        std::vector<Offer> offers;
+        std::vector<std::string_view> groups;
         const auto offer = [&](orw::Handle h, std::int32_t kind) {
             offers.push_back({h, {kProxy, kind, backend.look_class(registry, h), price_text, 0, 0}});
+            groups.push_back(registry.def(h)->page_group);
         };
         // Ammo first, then the weapons for sale, as in the game's list.
         for (orw::Handle h = 1; h <= registry.size(); ++h)
@@ -550,6 +561,10 @@ struct Vendor {
         for (orw::Handle h = 1; h <= registry.size(); ++h) {
             if (registry.state(h)->owned || registry.def(h)->price <= 0) continue;
             if (reached(mod, registry.def(h)->vendor_planet)) offer(h, 0);
+        }
+        for (const orw::GroupPage& p : orw::pages_by_group(groups, registry.page_groups(), kPageRows)) {
+            custom.push_back({p.group, {}});
+            for (const std::size_t i : p.items) custom.back().offers.push_back(offers[i]);
         }
         // The game builds the list as the shop opens (its state just cleared) and after a purchase.
         const bool opening = mem.read<std::int32_t>(v + kPhase) != 1;

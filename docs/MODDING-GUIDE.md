@@ -152,13 +152,22 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 - `count()` and `describe(weapon, &entry)` list every registered weapon (id, name, icon, owned, in hand, and the game item it shows as). These are for mods that show weapons rather than add them, such as a weapon wheel. Remember that every custom weapon shows as the same game item (33), so a wheel must not treat that item as a stock weapon.
 - Since 0.53.0, `slot_weapon`, `set_slot_weapon` and `claim_quick_select` are for a wheel that shows more pages by swapping items into the game's 8 quick select slots (as EQS does). Each time it writes a page, it tells the framework which custom weapon each slot stands for. See docs/25.
 
-- Since 0.63.0, `level_info`, `menu_page` and `claim_page_label` are for a mod that draws the pause menu its own way (as Native+ does): a weapon's level and XP progress, which page of the weapon grid shows and what is in its cells, and drawing the "Page 1/2" line in its own place. There are as many pages as the owned custom weapons need, 24 a page (since 0.65.0; one before), so use `page_count`. On page 2 and later every cell holds the same game item, and the framework gives each its own icon, colours and XP bar while the game draws it, so don't draw page 1's icons there.
+- Since 0.63.0, `level_info`, `menu_page` and `claim_page_label` are for a mod that draws the pause menu its own way (as Native+ does): a weapon's level and XP progress, which page of the weapon grid shows and what is in its cells, and drawing the "Page 1/2" line in its own place. There are as many pages as the owned custom weapons need, 24 a page (since 0.65.0; one before), and each page group starts its own, so use `page_count`. `group` (since 0.68.0) names the shown page's group; an older framework refuses the longer struct, so set `size` to `offsetof(orw_menu_page, group)` if you support one. On page 2 and later every cell holds the same game item, and the framework gives each its own icon, colours and XP bar while the game draws it, so don't draw page 1's icons there.
 
 ## 7. Selling it at the vendor
 
 Set `price` (bolts) and the weapon is sold at the vendor, drawn by the game like its own entries. Page 1 of the vendor is the game's own list; custom weapons start on page 2 (L2/R2), 64 entries a page (since 0.66.0). A price of 0 means not sold. Set `vendor_planet` to a RaC2 level id and it is only sold once the player has visited that planet or a later one of the story (the game's own visited flags; before 0.66.2 only that planet counted); 0 sells it from the start. Once a player owns it, the vendor sells its ammo at `ammo_price` bolts a round.
 
 The vendor's preview shows the weapon's own model. It uses `menu_model_game`/`menu_model_source` (a .glb in an installed game's prepared data, with `menu_model_scale`, `_offset`, `_rotation`), else `model_game`/`model_source`, else the look's model. A weapon that draws its own hand model (as the Blaster example does) passes only the `menu_model_*` fields. The framework sizes and places the preview itself: it scales the mesh to the size of the look weapon's own stock mesh (box diagonal) and raises or lowers it along the spin axis so its middle is as high as the stock weapon's would be. `menu_model_scale` is only a fallback for when the stock mesh cannot be found; authors give the turn (`menu_model_rotation`) so the model stands upright. In Developer mode the settings `vendor_model_scale` and `vendor_model_turn_x/y/z` scale and turn it live, to find the values to bake in.
+
+## 7a. Sharing a page with other weapons
+
+Set `page_group` (since 0.68.0) to a name such as `"RaC3"` or `"My megapack"`: up to 24 plain ASCII characters.
+
+- Weapons with the same group share pages on the Weapons screen, in the Quick Select editor and at the vendor, whichever mods they come from. Capitals, spaces, `-` and `_` make no difference, so "RaC3" and "rac 3" are one group; the first weapon registered decides the spelling shown.
+- A group starts a new page and goes on to the next when it is full. It has no page while none of its weapons are owned (or, at the vendor, on sale).
+- Only the group's weapons are on its pages. Leave it null and the weapon is on the pages after them, with every other weapon that has no group.
+- A name that is too long or not plain ASCII is ignored, with a line in the log. An older framework ignores the field too, so there is nothing to check.
 
 ## 8. Its picture on the Weapons screen
 

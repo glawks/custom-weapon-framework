@@ -85,6 +85,10 @@ struct WeaponDef {
     std::int32_t vendor_planet = 0;  // RaC2 level id: sold once it or a later one is visited; 0 from the start
     std::int32_t pickup_ammo = 0;    // 0.56.0: rounds in a crate's ammo pickup; 0 = an eighth of the cap
 
+    // 0.68.0: the page group it shares menu and vendor pages with ("" none; core/page_groups.hpp):
+    // up to 24 printable ASCII characters.
+    std::string page_group;
+
     // ---- a model of its own (since phase 4b) ----
     // A mesh the backend shows in place of the presentation's held model ("" for none): a path
     // the backend resolves (RaC2: a .glb in the openrac-weapons mod's folder). The presentation
