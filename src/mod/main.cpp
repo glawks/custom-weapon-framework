@@ -2292,4 +2292,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.67.0", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.68.0", load)
