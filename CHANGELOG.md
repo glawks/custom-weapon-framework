@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.68.1 (not released)
+
+- Fixed: with every one of the game's weapons owned and a custom weapon in hand, the Weapons screen
+  highlighted all custom weapons instead of the one in hand. There since the game draws these pages
+  (0.36.0).
+
 ## 0.68.0 (25 Dec 2026)
 
 The first public release since 0.58.0; it includes everything from 0.59.0 on.

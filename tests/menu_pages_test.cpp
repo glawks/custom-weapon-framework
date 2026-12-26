@@ -191,6 +191,51 @@ void test_fewer_weapons_while_shown() {
     CHECK(w.pages.page == 2 && w.holds(1, 19));
 }
 
+// The cells that aren't in hand are drawn as another item, with nothing of the game's left changed.
+void test_unlit_cells() {
+    World w(30, 30);
+    w.pages.set_item_ammo = [&](int id, std::int32_t a) { w.backend.set_item_ammo(id, a); };
+    w.pages.set_item_row_u32 = [&](int id, std::uint32_t o, std::uint32_t v) { w.backend.set_item_row_u32(id, o, v); };
+    const auto& disc = *orw::rac2::g_current_disc;
+    const auto weapon = [&](int id, bool owned, std::int32_t ammo, std::uint32_t next_level) {
+        w.game.set_row_u32(id, 0x88, 5);
+        w.game.set_row_u32(id, 0x6C, next_level);
+        w.game.set_ammo(id, ammo);
+        wr<std::uint8_t>(disc.owned + static_cast<std::uint32_t>(id), owned ? 1 : 0);
+    };
+    // Draws cell 3 unlit: the item it stood in as. The game must see no red backdrop unless `red`, and
+    // an XP row; everything is as it was afterwards.
+    const auto draws_as = [&](bool red) {
+        const std::uint32_t at = orw::rac2::ui().weapons_grid + 36;
+        const auto ammo = w.game.m_ammo;
+        std::array<std::uint32_t, 56> next{};
+        for (int i = 0; i < 56; ++i) next[static_cast<std::size_t>(i)] = w.game.row_u32(i, 0x6C);
+        w.pages.unlight(w.mod, w.backend, 3, red);
+        const int x = rd<std::uint16_t>(at);
+        CHECK((w.game.ammo(x) == 0) == red);
+        CHECK(w.game.row_u32(x, 0x6C) > 0);
+        w.pages.unswap(w.mod);
+        CHECK(rd<std::uint16_t>(at) == 33 && ammo == w.game.m_ammo);
+        for (int i = 0; i < 56; ++i) CHECK(next[static_cast<std::size_t>(i)] == w.game.row_u32(i, 0x6C));
+        return x;
+    };
+    w.game.player_selects(33);
+    w.press(kR2);
+    weapon(12, true, 40, 0);
+    weapon(14, true, 0, 100);
+    weapon(16, true, 25, 100);
+    weapon(17, false, 0, 100);
+    CHECK(draws_as(false) == 17 && draws_as(true) == 17);  // one not owned, as before
+    weapon(17, true, 30, 100);
+    CHECK(draws_as(false) == 16 && draws_as(true) == 14);  // all owned: one that fits as it is
+    w.game.player_selects(16);
+    CHECK(draws_as(false) == 17);  // never the item in hand
+    w.game.player_selects(33);
+    for (int id : {12, 14, 16, 17}) weapon(id, true, 9, 0);
+    draws_as(false);  // all at their top level, none empty
+    draws_as(true);
+}
+
 void test_page_line() {
     menu_pages::Snapshot s;
     s.pages = 2;
@@ -214,6 +259,7 @@ int main() {
     test_groups(Pages::kEditor);
     test_leaving();
     test_fewer_weapons_while_shown();
+    test_unlit_cells();
     test_page_line();
     if (g_failures == 0) std::printf("menu page tests: all passed\n");
     return g_failures == 0 ? 0 : 1;
