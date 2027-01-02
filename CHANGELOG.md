@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.69.1 (2 Jan 2027)
+
+- The Gadgetron vendor on Barlow sells only the custom weapons that ask for it. Before, every custom
+  weapon with a price was sold there too. A weapon mod chooses with `vendor`: `ORW_VENDOR_GADGETRON` for
+  only there, like the game's RaC1 weapons, or `ORW_VENDOR_BOTH`. Without it, the normal vendors sell the
+  weapon. Ammo is sold at every vendor.
+- Fixed: a RaC1 weapon that the Gadgetron vendor gives for free (a RaC1 save on the memory card) got its
+  price back after a look at another page.
+- Developer mode: the Test Rifle is sold only at the Gadgetron vendor, the Test Lobber only at the others.
+
+## 0.68.1 (not released)
+
+- Fixed: with every one of the game's weapons owned and a custom weapon in hand, the Weapons screen
+  highlighted all custom weapons instead of the one in hand. There since the game draws these pages
+  (0.36.0).
+
 ## 0.68.0 (25 Dec 2026)
 
 The first public release since 0.58.0; it includes everything from 0.59.0 on.

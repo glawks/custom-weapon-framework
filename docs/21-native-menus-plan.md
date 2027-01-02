@@ -186,3 +186,17 @@ Log: `ring/wheel: custom slots get their own weapon's colour and XP bar (slot ..
 Tabled for later (user, 19 Dec): letting a mod give XP itself (a service `add_xp(weapon,
 amount)`, or a per-kill callback choosing the amount). Today a kill gives the game's own XP for
 that enemy times the weapon's `xp_scale`.
+
+## 0.68.1 (25 Dec): every custom cell lit with all stock weapons owned
+
+- User: "it highlights every custom weapon on every page". Their NTSC-U logs (0.68.0) say "no stand-in id
+  found, every custom cell stays lit"; the PAL ones of the same day found id 9.
+- Cause: since 0.36.1 the stand-in had to be a weapon that is **not owned** (with ammo 0 and a next level).
+  A save that owns every weapon has none. Not the weapon pages (0.65.0) or page groups (0.68.0).
+- The draw tests ownership before `Item_Colors` (docs/20, step 2), so an owned weapon can stand in too.
+  One not owned is still taken first; else the owned one that fits best. Its ammo and XP-to-next word are
+  changed only if the cell needs it, and put back at the next `Item_Colors` or before anything else in the
+  next tick.
+
+Test: on that save, a custom weapon in hand, Weapons screen page 2 and on: only that weapon is lit, the
+other cells' XP bars and red (empty) backdrops are right, and page 1's ammo counts are as before.

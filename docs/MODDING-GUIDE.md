@@ -158,6 +158,20 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 
 Set `price` (bolts) and the weapon is sold at the vendor, drawn by the game like its own entries. Page 1 of the vendor is the game's own list; custom weapons start on page 2 (L2/R2), 64 entries a page (since 0.66.0). A price of 0 means not sold. Set `vendor_planet` to a RaC2 level id and it is only sold once the player has visited that planet or a later one of the story (the game's own visited flags; before 0.66.2 only that planet counted); 0 sells it from the start. Once a player owns it, the vendor sells its ammo at `ammo_price` bolts a round.
 
+The Gadgetron vendor on Barlow, where the game sells its RaC1 weapons, sells only the custom weapons that ask for it. Set `vendor` (since 0.69.0):
+
+- `ORW_VENDOR_MEGACORP` (0, the default): the normal vendors, not the Gadgetron one.
+- `ORW_VENDOR_GADGETRON`: only the Gadgetron vendor.
+- `ORW_VENDOR_BOTH`: both.
+
+Ammo is sold at every vendor whichever you choose. `vendor_planet` still counts, so leave it 0 for Gadgetron unless the weapon should come later than Barlow. A framework before 0.69.0 ignores the field and sells every weapon at both.
+
+```c
+.price = 2500, .ammo_price = 5,
+/* ... the fields in between ... */
+.vendor = ORW_VENDOR_GADGETRON};   /* the last field set: it is at the end of the struct */
+```
+
 The vendor's preview shows the weapon's own model. It uses `menu_model_game`/`menu_model_source` (a .glb in an installed game's prepared data, with `menu_model_scale`, `_offset`, `_rotation`), else `model_game`/`model_source`, else the look's model. A weapon that draws its own hand model (as the Blaster example does) passes only the `menu_model_*` fields. The framework sizes and places the preview itself: it scales the mesh to the size of the look weapon's own stock mesh (box diagonal) and raises or lowers it along the spin axis so its middle is as high as the stock weapon's would be. `menu_model_scale` is only a fallback for when the stock mesh cannot be found; authors give the turn (`menu_model_rotation`) so the model stands upright. In Developer mode the settings `vendor_model_scale` and `vendor_model_turn_x/y/z` scale and turn it live, to find the values to bake in.
 
 ## 7a. Sharing a page with other weapons
