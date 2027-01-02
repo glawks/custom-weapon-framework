@@ -1,8 +1,8 @@
 # 32. Custom weapons at the Gadgetron vendor (0.69.0)
 
 Status: built and unit tested. 0.69.0 was tried on NTSC-U (2 Jan 2027): the Gadgetron flag is read right, but
-every custom weapon that did not set `vendor` was sold there too. 0.69.1 makes Gadgetron opt-in, not yet
-tried in the game.
+every custom weapon that did not set `vendor` was sold there too. 0.69.1 makes Gadgetron opt-in; the
+user reported it "works in game now" the same day, without noting the disc or the steps.
 
 Asked for by a weapon modder on 2 Jan 2027: sell a custom weapon at Barlow's Gadgetron vendor like the
 game's own RaC1 weapons. Decided by the user: the weapon's mod chooses, and ammo is sold everywhere.
