@@ -43,11 +43,12 @@ struct World {
     vn::Vendor shop;
     int stock = 0;   // the game's own entries: the first two ammo, the rest weapons
     int sounds = 0;
+    bool gadgetron = false;  // the vendor that is opened
     std::uint32_t v = orw::rac2::ui().vendor_state;
 
     // `sold` weapons for sale and `owned` ones whose ammo is sold.
     World(int stock_entries, int sold, int owned, std::int32_t planet = 0,
-          const std::function<std::string(int)>& group = nullptr) : stock(stock_entries) {
+          const std::function<std::string(int)>& group = nullptr, const std::function<bool(int)>& gadgetron_only = nullptr) : stock(stock_entries) {
         std::fill(g_ram.begin(), g_ram.end(), std::uint8_t{0});
         api.size = sizeof api;
         api.api_minor = 42;
@@ -65,6 +66,7 @@ struct World {
             d.price = 100 + i;
             d.vendor_planet = planet;
             if (group) d.page_group = group(i);
+            if (gadgetron_only) d.gadgetron_only = gadgetron_only(i);
             d.ammo_price = i <= owned ? 1 : 0;
             orw::Handle h = orw::kNoWeapon;
             CHECK(reg.register_weapon("orw-test", d, &h) == orw::Result::Ok);
@@ -92,6 +94,7 @@ struct World {
     }
     void open() {
         std::fill(&g_ram[v], &g_ram[v] + 0x760, std::uint8_t{0});
+        set(vn::kGadgetron, gadgetron ? 1 : 0);
         build();
         set(vn::kCursor, count() / 2);
         wr<std::int32_t>(orw::rac2::ui().game_mode, 5);
@@ -348,6 +351,40 @@ void test_long_group() {
     CHECK(w.count() == 2 && w.shop.entry[0] == 69);
 }
 
+// A weapon for the Gadgetron vendor only: not at the others, where its ammo is sold all the same.
+void test_gadgetron() {
+    World w(8, 2, 1, 0, nullptr, [](int i) { return i <= 2; });  // 1 (owned) and 2 only there, 3 anywhere
+    w.open();
+    w.press(vn::kR2);
+    CHECK(w.count() == 2 && w.shop.entry[0] == 1 && w.kind(0) == 1 && w.shop.entry[1] == 3);
+
+    w.gadgetron = true;
+    w.open();
+    w.press(vn::kR2);
+    CHECK(w.count() == 3 && w.shop.entry[1] == 2 && w.kind(1) == 0 && w.shop.entry[2] == 3);
+    w.set(vn::kCursor, 1);
+    w.buy();
+    CHECK(w.reg.state(2)->owned && w.count() == 2);
+    w.loaded();
+
+    // Free on page 1 is still free after a look at page 2.
+    w.open();
+    w.set(vn::kRows + 1 * vn::kRowSize + vn::kRowFree, 1);
+    w.press(vn::kR2);
+    w.loaded();
+    CHECK(w.word(vn::kRows + 1 * vn::kRowSize + vn::kRowFree) == 0);
+    w.press(vn::kL2);
+    CHECK(w.stock_shown() && w.word(vn::kRows + 1 * vn::kRowSize + vn::kRowFree) == 1);
+
+    // Nothing else for sale: no second page at the other vendors.
+    World only(8, 1, 0, 0, nullptr, [](int) { return true; });
+    only.open();
+    CHECK(only.shop.pages() == 1 && only.stock_shown());
+    only.gadgetron = true;
+    only.open();
+    CHECK(only.shop.pages() == 2);
+}
+
 }  // namespace
 
 int main() {
@@ -360,6 +397,7 @@ int main() {
     test_planets();
     test_groups();
     test_long_group();
+    test_gadgetron();
     if (g_failures == 0) std::printf("vendor pages: all passed\n");
     return g_failures == 0 ? 0 : 1;
 }

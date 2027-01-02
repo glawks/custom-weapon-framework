@@ -25,6 +25,7 @@
 // it; the custom weapons (first the ammo of the owned ones, then those for sale) start on page 2 and
 // take as many pages as they need. L2/R2 write another page into the entries while the shop is open.
 // 0.68.0: weapons that name a page group share pages (core/page_groups.hpp).
+// 0.69.0: a weapon can be for sale only at the Gadgetron vendor (docs/32).
 #pragma once
 #include <openrac/mod.hpp>
 
@@ -64,6 +65,8 @@ constexpr std::uint32_t kModelLoading = 0x8C;
 constexpr std::uint32_t kModelFade = 0x90;  // 0 in, 1 out, 2 shown, 3 gone (then the next is loaded)
 constexpr std::uint32_t kRows = 0x140, kRowSize = 0x18;
 constexpr std::uint32_t kCount = 0x740;
+constexpr std::uint32_t kGadgetron = 0x744;  // 1 at the Gadgetron vendor (mode 0 too); set before the list is built
+constexpr std::uint32_t kRowFree = 0x10;     // in a row: free, as its RaC1 save is on a memory card (Gadgetron)
 
 struct Vendor {
     using TextById = std::int32_t (*)(std::int32_t);
@@ -168,6 +171,11 @@ struct Vendor {
         want_turn = 0;
         cursors.resize(static_cast<std::size_t>(std::max(count, page)) + 1, -1);
         cursors[static_cast<std::size_t>(page)] = mem.read<std::int32_t>(v + kCursor);
+        // 0.69.0: the Gadgetron vendor marks RaC1 weapons free some time after it built the list (once
+        // it has read the memory cards), in the entries only: page 1 keeps that.
+        if (page == 1)
+            for (std::size_t i = 0; i < stock.size(); ++i)
+                stock[i][kRowFree / 4] = mem.read<std::int32_t>(v + kRows + kRowSize * static_cast<std::uint32_t>(i) + kRowFree);
         page = to;
         write_page(mod);
         // A page not seen yet opens in its middle, as the game opens the shop.
@@ -558,8 +566,10 @@ struct Vendor {
         for (orw::Handle h = 1; h <= registry.size(); ++h)
             if (sells_ammo(registry, h)) offer(h, 1);
         const std::size_t ammo = offers.size();
+        const bool gadgetron = mem.read<std::int32_t>(v + kGadgetron) != 0;
         for (orw::Handle h = 1; h <= registry.size(); ++h) {
             if (registry.state(h)->owned || registry.def(h)->price <= 0) continue;
+            if (registry.def(h)->gadgetron_only && !gadgetron) continue;
             if (reached(mod, registry.def(h)->vendor_planet)) offer(h, 0);
         }
         for (const orw::GroupPage& p : orw::pages_by_group(groups, registry.page_groups(), kPageRows)) {
@@ -581,7 +591,7 @@ struct Vendor {
             mem.write<std::int32_t>(v + kCursor, std::clamp(mem.read<std::int32_t>(v + kCursor), 0, std::max(0, left - 1)));
         }
         if (!offers.empty())
-            log("vendor: " + std::to_string(stock.size()) + " of the game's entries, custom: " + std::to_string(ammo) +
+            log(std::string(gadgetron ? "Gadgetron " : "") + "vendor: " + std::to_string(stock.size()) + " of the game's entries, custom: " + std::to_string(ammo) +
                 " ammo, " + std::to_string(offers.size() - ammo) + " for sale; page " + std::to_string(page) + "/" +
                 std::to_string(pages()));
     }

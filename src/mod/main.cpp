@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.68.1";
+constexpr const char* kModVersion = "0.69.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -368,6 +368,7 @@ void register_test_weapons() {
     a.level_max_ammo = {120, 150, 180, 200};
     a.ammo_price = 10;
     a.price = 5000;  // 0.24.0: sold at the vendor's custom page
+    a.gadgetron_only = true;  // 0.69.0: a test of it: sold only at Barlow's Gadgetron vendor
 
     orw::WeaponDef b;
     b.id = "custom-weapon-framework/test-b";
@@ -888,6 +889,9 @@ int32_t svc_register(const orw_weapon_desc* given, orw_trigger_fn trigger, void*
     def.ammo_price = d->ammo_price;
     if (d->price > 0) def.price = d->price;
     def.vendor_planet = d->vendor_planet > 0 ? d->vendor_planet : 0;
+    def.gadgetron_only = d->vendor == ORW_VENDOR_GADGETRON;
+    if (d->vendor != ORW_VENDOR_ANY && d->vendor != ORW_VENDOR_GADGETRON)
+        log(std::string("service register ") + d->id + ": vendor " + std::to_string(d->vendor) + " unknown, sold at every vendor");
     if (d->pickup_ammo > 0) def.pickup_ammo = d->pickup_ammo;
     // 0.68.0: not worth refusing the weapon for: one that can't be used counts as none.
     if (d->page_group && *d->page_group) {
@@ -2297,4 +2301,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.68.1", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.69.0", load)

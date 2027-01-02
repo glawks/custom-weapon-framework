@@ -83,6 +83,7 @@ struct WeaponDef {
     // 0.24.0: bolts to buy the weapon at the vendor's custom page; 0 not sold there.
     std::int32_t price = 0;
     std::int32_t vendor_planet = 0;  // RaC2 level id: sold once it or a later one is visited; 0 from the start
+    bool gadgetron_only = false;     // 0.69.0: only the Gadgetron vendor sells it (its ammo is sold everywhere)
     std::int32_t pickup_ammo = 0;    // 0.56.0: rounds in a crate's ammo pickup; 0 = an eighth of the cap
 
     // 0.68.0: the page group it shares menu and vendor pages with ("" none; core/page_groups.hpp):

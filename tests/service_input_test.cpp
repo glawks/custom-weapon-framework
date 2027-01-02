@@ -27,6 +27,7 @@ static_assert(offsetof(orw_weapon_desc, level_model_source) == 264);
 static_assert(offsetof(orw_weapon_desc, level_name) == 264 + ORW_MAX_LEVELS * 12);
 static_assert(offsetof(orw_weapon_desc, level_menu_picture) == 264 + ORW_MAX_LEVELS * 20);
 static_assert(offsetof(orw_weapon_desc, page_group) == 264 + ORW_MAX_LEVELS * 28);
+static_assert(offsetof(orw_weapon_desc, vendor) == 272 + ORW_MAX_LEVELS * 28);
 #endif
 static_assert(offsetof(orw_menu_page, group) == 16 + 4 * ORW_PAGE_CELLS + 32);  // all of 0.63.0's
 
@@ -41,13 +42,19 @@ void test_descriptions() {
     given.level_name[1] = "Second";
     given.level_menu_picture[1] = "two.png";
     given.page_group = "RaC3";
+    given.vendor = ORW_VENDOR_GADGETRON;
 
     given.size = sizeof given;
     CHECK(weapon_desc::read(&given, &read));
     CHECK(read.pickup_ammo == 7 && read.level_model_source[1] == given.level_model_source[1]);
     CHECK(read.level_name[1] == given.level_name[1] && read.level_menu_picture[1] == given.level_menu_picture[1]);
 
-    CHECK(read.page_group == given.page_group);
+    CHECK(read.page_group == given.page_group && read.vendor == ORW_VENDOR_GADGETRON);
+
+    // 0.68.x.
+    given.size = offsetof(orw_weapon_desc, vendor);
+    CHECK(weapon_desc::read(&given, &read));
+    CHECK(read.page_group == given.page_group && read.vendor == ORW_VENDOR_ANY);
 
     // 0.61.0 to 0.67.0.
     given.size = offsetof(orw_weapon_desc, page_group);

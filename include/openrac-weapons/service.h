@@ -64,6 +64,10 @@ extern "C" {
 #define ORW_FLAG_DRY_FIRE 0x2u   /* selectable with no ammo left */
 #define ORW_FIRE_CUSTOM 0x4u     /* the weapon fires its own shots (the trigger callback) */
 
+/* orw_weapon_desc.vendor (since 0.69.0) */
+#define ORW_VENDOR_ANY 0         /* every weapon vendor */
+#define ORW_VENDOR_GADGETRON 1   /* only the Gadgetron vendor (Barlow), as the game's RaC1 weapons */
+
 #define ORW_MAX_LEVELS 8
 
 /* A weapon to register. Strings are copied. Zero any field you do not use. */
@@ -167,6 +171,13 @@ typedef struct orw_weapon_desc {
      * pages after the groups', with the others that have none. A name that can't be used counts
      * as none (the log says so). */
     const char* page_group;
+
+    /* Since 0.69.0: which vendor sells the weapon (only matters with a `price`): ORW_VENDOR_ANY (0) or
+     * ORW_VENDOR_GADGETRON. `vendor_planet` still counts as well. Its ammo is sold at every
+     * vendor either way. Another value counts as ORW_VENDOR_ANY (the log says so). Older
+     * frameworks sell the weapon at every vendor. */
+    int32_t vendor;
+    int32_t reserved1;        /* 0 */
 } orw_weapon_desc;
 
 /* What the trigger callback is told each tick the weapon is in hand. */

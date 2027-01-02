@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.69.0 (not released)
+
+- A weapon mod can have its weapon sold only at the Gadgetron vendor on Barlow, like the game's RaC1
+  weapons: `vendor = ORW_VENDOR_GADGETRON`. Its ammo is still sold at every vendor. Existing mods do not
+  change: their weapons stay for sale at every vendor.
+- Fixed: a RaC1 weapon that the Gadgetron vendor gives for free (a RaC1 save on the memory card) got its
+  price back after a look at another page.
+- Developer mode: the Test Rifle is sold only at the Gadgetron vendor.
+
 ## 0.68.1 (not released)
 
 - Fixed: with every one of the game's weapons owned and a custom weapon in hand, the Weapons screen
