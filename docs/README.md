@@ -39,6 +39,7 @@ Everything researched or decided for the prototype, as Markdown. New findings ar
 - [MODDING-GUIDE.md](MODDING-GUIDE.md): how to make a custom weapon for the framework (for other modders)
 - [31-page-groups.md](31-page-groups.md): weapon mods sharing a named page on the menus and at the vendor
 - [32-gadgetron-vendor.md](32-gadgetron-vendor.md): which weapons the Gadgetron vendor sells (0.69.0)
+- [33-xp-without-a-kill.md](33-xp-without-a-kill.md): `add_xp`, for XP that is not a kill's (0.70.0)
 - [releases/](releases/): what is new in a release, put in its GitHub release notes by the workflow
 - [../CHANGELOG.md](../CHANGELOG.md): release changes; 0.57.0 renamed the framework to Custom Weapon Framework (`custom-weapon-framework`), added Developer mode and the release workflow
 | [research/registry-investigation.md](research/registry-investigation.md) | The first investigation: can RaC2 have an independent custom weapon registry |

@@ -29,6 +29,10 @@ static_assert(offsetof(orw_weapon_desc, level_menu_picture) == 264 + ORW_MAX_LEV
 static_assert(offsetof(orw_weapon_desc, page_group) == 264 + ORW_MAX_LEVELS * 28);
 static_assert(offsetof(orw_weapon_desc, vendor) == 272 + ORW_MAX_LEVELS * 28);
 #endif
+// So must the service table's: a mod asks for a call by where it is. All of 0.63.0's come before add_xp.
+static_assert(offsetof(orw_service_v1, post_hit_ex) == sizeof(void*) * 19);
+static_assert(offsetof(orw_service_v1, claim_page_label) == sizeof(void*) * 22);
+static_assert(offsetof(orw_service_v1, add_xp) == sizeof(void*) * 23);
 static_assert(offsetof(orw_menu_page, group) == 16 + 4 * ORW_PAGE_CELLS + 32);  // all of 0.63.0's
 
 void test_descriptions() {

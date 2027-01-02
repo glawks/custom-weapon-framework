@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.0 (not released)
+
+- A weapon mod can give its weapon XP without a kill, with `add_xp`. The weapon levels up as from a kill,
+  in hand or not. Existing mods don't have to change.
+
 ## 0.69.1 (2 Jan 2027)
 
 - The Gadgetron vendor on Barlow sells only the custom weapons that ask for it. Before, every custom

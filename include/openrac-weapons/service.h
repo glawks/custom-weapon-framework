@@ -357,6 +357,13 @@ typedef struct orw_service_v1 {
     /* `on` nonzero: the caller shows the page and its buttons itself, so the framework stops
      * drawing its "Page 1/2" line. 0 gives it back. Cheap: it may be called every tick. */
     int32_t (*claim_page_label)(int32_t on);
+
+    /* Since 0.70.0 (check `size` first): gives `weapon` `amount` of experience for something other
+     * than a kill, such as a hit a shield stops. `amount` is counted as level_xp is, and the
+     * weapon's xp_scale is not applied. It levels up as from a kill. The weapon must be owned but
+     * need not be in hand (ORW_E_UNAVAILABLE when it is not owned). Don't call it for kills:
+     * post_hit and post_hit_ex give theirs. Call it once the level runs, not while a save loads. */
+    int32_t (*add_xp)(uint32_t weapon, uint32_t amount);
 } orw_service_v1;
 
 #ifdef __cplusplus

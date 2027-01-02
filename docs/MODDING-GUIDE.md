@@ -113,6 +113,15 @@ A hit posted with `moby_hit` still counts, but the framework can't see it: its
 kill goes to the custom weapon that fired last (`shoot`), or the one in hand.
 Crates never give XP.
 
+Since 0.70.0, `add_xp(weapon, amount)` gives XP for something other than a kill, such as a hit that a shield
+stops. `amount` counts as `level_xp` does, without your `xp_scale`, and the weapon need not be in hand. An
+older framework doesn't have it, so check the table's `size`:
+
+```c
+if (orw->size >= offsetof(orw_service_v1, add_xp) + sizeof orw->add_xp)
+    orw->add_xp(weapon, 32);
+```
+
 ## 5. Model in hand (optional)
 
 - **Let the framework do it:** set `model_game` and `model_source` (for example

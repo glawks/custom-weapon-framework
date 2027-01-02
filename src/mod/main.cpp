@@ -55,7 +55,7 @@ namespace r2 = orw::rac2;
 
 constexpr const char* kModId = "custom-weapon-framework";  // 0.57.0 (was openrac-weapons)
 // The compiled version; tools/verify_release.py holds it to openrac-mod.json's.
-constexpr const char* kModVersion = "0.69.1";
+constexpr const char* kModVersion = "0.70.0";
 constexpr const char* kLogPrefix = "[orw] ";
 // Discs whose borrowed id passed the runtime check.
 constexpr const char* kVerifiedDiscs[] = {"ntsc", "pal", "ntsc2"};
@@ -1157,6 +1157,12 @@ int32_t svc_add_ammo(uint32_t weapon, int32_t amount, int32_t* leftover) {
     return r;
 }
 
+// 0.70.0: experience that is not a kill's, as it is. The level-up is logged where the registry is observed.
+int32_t svc_add_xp(uint32_t weapon, uint32_t amount) {
+    if (!g_registry.valid(weapon)) return ORW_E_INVALID;
+    return to_orw(g_registry.add_xp(weapon, amount));
+}
+
 // 0.53.0 (B1): quick select slots for a wheel with more pages (EQS).
 int32_t svc_slot_weapon(int32_t slot, uint32_t* out) {
     if (out == nullptr || slot < 0 || slot >= 8) return ORW_E_INVALID;
@@ -1204,6 +1210,7 @@ orw_service_v1 make_service() {
     s.level_info = svc_level_info;  // 0.63.0
     s.menu_page = svc_menu_page;
     s.claim_page_label = svc_claim_page_label;
+    s.add_xp = svc_add_xp;  // 0.70.0
     return s;
 }
 
@@ -2304,4 +2311,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("custom-weapon-framework", "0.69.1", load)
+OPENRAC_MOD_CPP("custom-weapon-framework", "0.70.0", load)
