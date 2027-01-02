@@ -1,6 +1,8 @@
-# 32. Weapons sold only at the Gadgetron vendor (0.69.0)
+# 32. Custom weapons at the Gadgetron vendor (0.69.0)
 
-Status: built and unit tested, not yet tried in the game.
+Status: built and unit tested. 0.69.0 was tried on NTSC-U (2 Jan 2027): the Gadgetron flag is read right, but
+every custom weapon that did not set `vendor` was sold there too. 0.69.1 makes Gadgetron opt-in, not yet
+tried in the game.
 
 Asked for by a weapon modder on 2 Jan 2027: sell a custom weapon at Barlow's Gadgetron vendor like the
 game's own RaC1 weapons. Decided by the user: the weapon's mod chooses, and ammo is sold everywhere.
@@ -14,17 +16,17 @@ From rac2-decomp (`open_vendor_menu.c`, `shop_build_vendor_weapon_list.c`, `stru
   then builds the list, so the flag is right when our `Vendor_BuildList` hook runs. Nothing changes it
   while the shop is open.
 - The NTSC-U v1.01, PAL and v2.00 sources set it the same way and share one struct, so the offset is the
-  same on all three. It has not been read in a running game yet.
+  same on all three. Read in a running game on NTSC-U only.
 - There, the game lists the Bomb Glove, Tesla Claw, Visibomb, Decoy Glove, Walloper and RYNO II: the
   weapon until it is owned, then its ammo.
 
 ## What the framework does
 
-- `orw_weapon_desc.vendor`, at the end of the struct: `ORW_VENDOR_ANY` (0, every vendor, as before) or
-  `ORW_VENDOR_GADGETRON`. Mods built against an older `service.h` have 0.
-- With `ORW_VENDOR_GADGETRON`, the weapon is listed only when the flag is set. Its ammo is listed at every
-  vendor once it is owned. `vendor_planet` and `price` count as before.
-- Custom weapons start on page 2 there too.
+- `orw_weapon_desc.vendor`, at the end of the struct: `ORW_VENDOR_MEGACORP` (0, the normal vendors only),
+  `ORW_VENDOR_GADGETRON` (only there) or `ORW_VENDOR_BOTH`. Mods built against an older `service.h` have 0,
+  so Gadgetron no longer sells their weapons.
+- Ammo of owned weapons is listed at every vendor. `vendor_planet` and `price` count as before.
+- Custom weapons start on page 2 there too; with none for sale and no ammo there is no page 2.
 
 ## RaC1 weapons for free
 
@@ -35,10 +37,10 @@ while another page is up, the mark is still missed until the vendor is opened ag
 
 ## To check in the game
 
-1. Developer mode on, and the Test Rifle not owned (Custom weapons tab, take it away). At a normal vendor
-   it is not for sale.
-2. At Barlow's Gadgetron vendor, press R2: the Test Rifle is there for 5,000 bolts. Buy it.
-3. At a normal vendor, its ammo is now on page 2.
-4. A custom weapon without the setting is for sale at both.
+1. Developer mode on, the Test Rifle and Test Lobber not owned (Custom weapons tab, take them away).
+2. At Barlow's Gadgetron vendor, page 2 has the Test Rifle and no other weapon for sale (the ammo of
+   custom weapons you own is there too). Buy it.
+3. At a normal vendor, page 2 has the Rifle's ammo, the Test Lobber (once Siberius is visited) and the
+   other mods' weapons.
 
 Useful log line: at the Gadgetron vendor it starts `Gadgetron vendor: N of the game's entries`.

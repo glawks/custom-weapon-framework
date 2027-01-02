@@ -158,7 +158,13 @@ The service table is grouped: registering, catalog, owning and holding, firing, 
 
 Set `price` (bolts) and the weapon is sold at the vendor, drawn by the game like its own entries. Page 1 of the vendor is the game's own list; custom weapons start on page 2 (L2/R2), 64 entries a page (since 0.66.0). A price of 0 means not sold. Set `vendor_planet` to a RaC2 level id and it is only sold once the player has visited that planet or a later one of the story (the game's own visited flags; before 0.66.2 only that planet counted); 0 sells it from the start. Once a player owns it, the vendor sells its ammo at `ammo_price` bolts a round.
 
-Set `vendor` to `ORW_VENDOR_GADGETRON` (since 0.69.0) and the weapon is sold only at the Gadgetron vendor on Barlow, where the game sells its RaC1 weapons. Left at 0 (`ORW_VENDOR_ANY`) every weapon vendor sells it, the Gadgetron one too. Its ammo is sold at every vendor either way. `vendor_planet` still counts, so leave it 0 unless the weapon should come later than Barlow. An older framework ignores the field and sells the weapon at every vendor.
+The Gadgetron vendor on Barlow, where the game sells its RaC1 weapons, sells only the custom weapons that ask for it. Set `vendor` (since 0.69.0):
+
+- `ORW_VENDOR_MEGACORP` (0, the default): the normal vendors, not the Gadgetron one.
+- `ORW_VENDOR_GADGETRON`: only the Gadgetron vendor.
+- `ORW_VENDOR_BOTH`: both.
+
+Ammo is sold at every vendor whichever you choose. `vendor_planet` still counts, so leave it 0 for Gadgetron unless the weapon should come later than Barlow. A framework before 0.69.0 ignores the field and sells every weapon at both.
 
 ```c
 .price = 2500, .ammo_price = 5,

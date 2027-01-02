@@ -48,7 +48,7 @@ struct World {
 
     // `sold` weapons for sale and `owned` ones whose ammo is sold.
     World(int stock_entries, int sold, int owned, std::int32_t planet = 0,
-          const std::function<std::string(int)>& group = nullptr, const std::function<bool(int)>& gadgetron_only = nullptr) : stock(stock_entries) {
+          const std::function<std::string(int)>& group = nullptr, const std::function<int(int)>& vendor = nullptr) : stock(stock_entries) {
         std::fill(g_ram.begin(), g_ram.end(), std::uint8_t{0});
         api.size = sizeof api;
         api.api_minor = 42;
@@ -66,7 +66,10 @@ struct World {
             d.price = 100 + i;
             d.vendor_planet = planet;
             if (group) d.page_group = group(i);
-            if (gadgetron_only) d.gadgetron_only = gadgetron_only(i);
+            if (vendor) {  // 0 the normal vendors, 1 Gadgetron, 2 both
+                d.at_megacorp = vendor(i) != 1;
+                d.at_gadgetron = vendor(i) != 0;
+            }
             d.ammo_price = i <= owned ? 1 : 0;
             orw::Handle h = orw::kNoWeapon;
             CHECK(reg.register_weapon("orw-test", d, &h) == orw::Result::Ok);
@@ -351,21 +354,27 @@ void test_long_group() {
     CHECK(w.count() == 2 && w.shop.entry[0] == 69);
 }
 
-// A weapon for the Gadgetron vendor only: not at the others, where its ammo is sold all the same.
+// The Gadgetron vendor sells only the weapons that ask for it; ammo is sold at every vendor.
 void test_gadgetron() {
-    World w(8, 2, 1, 0, nullptr, [](int i) { return i <= 2; });  // 1 (owned) and 2 only there, 3 anywhere
+    // 1 (owned) is from Gadgetron and 2 (owned) from the normal vendors; 3 Gadgetron, 4 both, 5 neither asked for.
+    World w(8, 3, 2, 0, nullptr, [](int i) { return i == 1 || i == 3 ? 1 : i == 4 ? 2 : 0; });
+    const auto shows = [&](const std::vector<orw::Handle>& want) {
+        if (w.count() != static_cast<int>(want.size())) return false;
+        for (std::size_t i = 0; i < want.size(); ++i)
+            if (w.shop.entry[i] != want[i] || w.kind(static_cast<int>(i)) != (w.reg.state(want[i])->owned ? 1 : 0)) return false;
+        return true;
+    };
     w.open();
     w.press(vn::kR2);
-    CHECK(w.count() == 2 && w.shop.entry[0] == 1 && w.kind(0) == 1 && w.shop.entry[1] == 3);
+    CHECK(shows({1, 2, 4, 5}));
 
     w.gadgetron = true;
     w.open();
     w.press(vn::kR2);
-    CHECK(w.count() == 3 && w.shop.entry[1] == 2 && w.kind(1) == 0 && w.shop.entry[2] == 3);
-    w.set(vn::kCursor, 1);
+    CHECK(shows({1, 2, 3, 4}));
+    w.set(vn::kCursor, 2);
     w.buy();
-    CHECK(w.reg.state(2)->owned && w.count() == 2);
-    w.loaded();
+    CHECK(w.reg.state(3)->owned && shows({1, 2, 4}));
 
     // Free on page 1 is still free after a look at page 2.
     w.open();
@@ -376,13 +385,13 @@ void test_gadgetron() {
     w.press(vn::kL2);
     CHECK(w.stock_shown() && w.word(vn::kRows + 1 * vn::kRowSize + vn::kRowFree) == 1);
 
-    // Nothing else for sale: no second page at the other vendors.
-    World only(8, 1, 0, 0, nullptr, [](int) { return true; });
-    only.open();
-    CHECK(only.shop.pages() == 1 && only.stock_shown());
-    only.gadgetron = true;
-    only.open();
-    CHECK(only.shop.pages() == 2);
+    // A weapon that doesn't say is not at Gadgetron, which then has no second page.
+    World plain(8, 1, 0);
+    plain.open();
+    CHECK(plain.shop.pages() == 2);
+    plain.gadgetron = true;
+    plain.open();
+    CHECK(plain.shop.pages() == 1 && plain.stock_shown());
 }
 
 }  // namespace

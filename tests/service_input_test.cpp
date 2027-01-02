@@ -54,7 +54,7 @@ void test_descriptions() {
     // 0.68.x.
     given.size = offsetof(orw_weapon_desc, vendor);
     CHECK(weapon_desc::read(&given, &read));
-    CHECK(read.page_group == given.page_group && read.vendor == ORW_VENDOR_ANY);
+    CHECK(read.page_group == given.page_group && read.vendor == ORW_VENDOR_MEGACORP);
 
     // 0.61.0 to 0.67.0.
     given.size = offsetof(orw_weapon_desc, page_group);

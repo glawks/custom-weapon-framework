@@ -25,7 +25,7 @@
 // it; the custom weapons (first the ammo of the owned ones, then those for sale) start on page 2 and
 // take as many pages as they need. L2/R2 write another page into the entries while the shop is open.
 // 0.68.0: weapons that name a page group share pages (core/page_groups.hpp).
-// 0.69.0: a weapon can be for sale only at the Gadgetron vendor (docs/32).
+// 0.69.0: the Gadgetron vendor sells only the custom weapons that ask for it (docs/32).
 #pragma once
 #include <openrac/mod.hpp>
 
@@ -569,7 +569,7 @@ struct Vendor {
         const bool gadgetron = mem.read<std::int32_t>(v + kGadgetron) != 0;
         for (orw::Handle h = 1; h <= registry.size(); ++h) {
             if (registry.state(h)->owned || registry.def(h)->price <= 0) continue;
-            if (registry.def(h)->gadgetron_only && !gadgetron) continue;
+            if (!(gadgetron ? registry.def(h)->at_gadgetron : registry.def(h)->at_megacorp)) continue;
             if (reached(mod, registry.def(h)->vendor_planet)) offer(h, 0);
         }
         for (const orw::GroupPage& p : orw::pages_by_group(groups, registry.page_groups(), kPageRows)) {
