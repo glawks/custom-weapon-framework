@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.69.1 (not released)
+## 0.69.1 (2 Jan 2027)
 
 - The Gadgetron vendor on Barlow sells only the custom weapons that ask for it. Before, every custom
   weapon with a price was sold there too. A weapon mod chooses with `vendor`: `ORW_VENDOR_GADGETRON` for
